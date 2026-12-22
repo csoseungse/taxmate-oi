@@ -1,0 +1,12 @@
+# 개인 설정·키와 생성 파일은 배포하지 않습니다.
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+outputs/
+/PLAN.md
+.DS_Store
+Thumbs.db
+Desktop.ini
