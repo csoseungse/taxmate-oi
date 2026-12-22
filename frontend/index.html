@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TaxMate AI - 소상공인 AI 세무 도우미</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Inter & Noto Sans KR) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+        }
+        /* 스크롤바 깔끔하게 처리 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- 상단 헤더 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-calculator text-base"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">TaxMate AI</h1>
+                    <p class="text-[11px] text-slate-500">소상공인 AI 세무 상담 · 간편 장부</p>
+                </div>
+            </div>
+
+            <!-- API 서버 주소 설정 및 상태 표시 -->
+            <div class="flex items-center gap-2 text-xs">
+                <span id="serverStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span> 확인 중
+                </span>
+                <button onclick="openSettingsModal()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition" title="API 서버 주소 설정">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 탭 내비게이션 -->
+        <nav class="max-w-5xl mx-auto px-4 flex gap-1 sm:gap-2 overflow-x-auto">
+            <button data-tab="chat" onclick="switchTab('chat')" class="tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap transition">
+                <i class="fa-regular fa-comments mr-1.5"></i>AI 세무 상담
+            </button>
+            <button data-tab="ledger" onclick="switchTab('ledger')" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+                <i class="fa-solid fa-book mr-1.5"></i>간편 장부
+            </button>
+            <button data-tab="estimate" onclick="switchTab('estimate')" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+                <i class="fa-solid fa-chart-pie mr-1.5"></i>예상 세액 계산
+            </button>
+        </nav>
+    </header>
+
+    <!-- 알림 토스트 (alert 대체용) -->
+    <div id="toast" class="fixed top-20 right-4 z-50 hidden max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-all"></div>
+
+    <!-- 메인 콘텐츠 영역 -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
+
+        <!-- ================================================================ -->
+        <!-- 1. AI 세무 상담 (RAG 채팅) 탭 -->
+        <!-- ================================================================ -->
+        <section id="tab-chat" class="tab-panel flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" style="min-height: 560px; height: calc(100vh - 210px);">
+            <!-- 채팅 메시지 목록 -->
+            <div id="chatMessages" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                <!-- 초기 환영 메시지 -->
+                <div class="flex items-start gap-3">
+                    <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0">
+                        <i class="fa-solid fa-robot text-sm"></i>
+                    </div>
+                    <div class="bg-slate-100 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[85%] text-sm leading-relaxed text-slate-800">
+                        안녕하세요! <strong>TaxMate AI 세무 도우미</strong>입니다.<br />
+                        부가가치세, 간이과세자 기준, 경비 처리(식대·차량유지비 등)에 대해 궁금한 점을 질문해 주세요.
+                        <div class="mt-3 flex flex-wrap gap-1.5">
+                            <button onclick="setQuickQuestion('간이과세자 부가세 납부면제 기준이 어떻게 되나요?')" class="text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:text-blue-600 transition">간이과세자 면제 기준</button>
+                            <button onclick="setQuickQuestion('직원 야근 식대도 부가세 공제가 되나요?')" class="text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:text-blue-600 transition">직원 야근 식대 공제</button>
+                            <button onclick="setQuickQuestion('사업용 카드로 승용차 주유비 결제하면 공제되나요?')" class="text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:text-blue-600 transition">승용차 주유비 공제</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 채팅 입력 폼 -->
+            <div class="p-3 sm:p-4 border-t border-slate-200 bg-slate-50">
+                <form onsubmit="handleAskTax(event)" class="flex gap-2">
+                    <input id="chatInput" type="text" placeholder="세금 관련 질문을 입력하세요..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" required />
+                    <button id="chatSubmitBtn" type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>전송</span>
+                    </button>
+                </form>
+                <p class="text-[11px] text-slate-400 mt-2 text-center">※ 본 답변은 참고용이며 최종 신고·판단은 국세청 또는 전문 세무사의 검토를 따릅니다.</p>
+            </div>
+        </section>
+
+        <!-- ================================================================ -->
+        <!-- 2. 간편 장부 (매출/매입 등록 & 목록) 탭 -->
+        <!-- ================================================================ -->
+        <section id="tab-ledger" class="tab-panel hidden space-y-6">
+            <!-- 장부 입력 카드 -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+                <h2 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square text-blue-600"></i> 매출 / 매입 내역 등록
+                </h2>
+                <form id="ledgerForm" onsubmit="handleCreateLedger(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">거래 일자</label>
+                        <input id="txDate" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">구분</label>
+                        <select id="txType" onchange="toggleDeductibleField()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500 bg-white">
+                            <option value="매입">매입 (지출)</option>
+                            <option value="매출">매출 (수입)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">총 결제 금액 (부가세 포함)</label>
+                        <input id="totalAmount" type="number" min="1" placeholder="예: 55000" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">거래처명</label>
+                        <input id="vendorName" type="text" placeholder="예: OO식당" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">카테고리</label>
+                        <input id="category" type="text" value="식대" placeholder="예: 식대, 임차료, 상품매출" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">결제 수단</label>
+                        <select id="paymentMethod" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500 bg-white">
+                            <option value="사업용카드">사업용카드</option>
+                            <option value="현금영수증">현금영수증</option>
+                            <option value="세금계산서">세금계산서</option>
+                            <option value="계좌이체">계좌이체</option>
+                            <option value="현금">현금</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-2">
+                        <label class="block text-xs font-medium text-slate-600 mb-1">메모</label>
+                        <input id="memo" type="text" placeholder="예: 직원 야근 식대" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500" />
+                    </div>
+                    <div id="deductibleWrapper" class="flex items-end pb-2">
+                        <label class="inline-flex items-center gap-2 cursor-pointer text-sm text-slate-700">
+                            <input id="isDeductible" type="checkbox" checked class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500" />
+                            부가세 매입세액 공제 가능
+                        </label>
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-3 flex justify-end">
+                        <button type="submit" id="ledgerSubmitBtn" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
+                            <i class="fa-solid fa-plus mr-1.5"></i>장부에 등록하기
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- 장부 목록 카드 -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-list-ul text-blue-600"></i> 최근 장부 내역
+                    </h2>
+                    <button onclick="loadLedgerList()" class="text-xs px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition">
+                        <i class="fa-solid fa-rotate-right mr-1"></i>새로고침
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-xs text-slate-500">
+                                <th class="py-2.5 px-3">일자</th>
+                                <th class="py-2.5 px-3">구분</th>
+                                <th class="py-2.5 px-3">거래처/카테고리</th>
+                                <th class="py-2.5 px-3 text-right">총 금액</th>
+                                <th class="py-2.5 px-3 text-right">부가세</th>
+                                <th class="py-2.5 px-3 text-center">공제</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ledgerTableBody" class="divide-y divide-slate-100">
+                            <tr>
+                                <td colspan="6" class="py-8 text-center text-slate-400">장부 내역을 불러오는 중...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================ -->
+        <!-- 3. 예상 세액 계산 탭 -->
+        <!-- ================================================================ -->
+        <section id="tab-estimate" class="tab-panel hidden space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-coins text-amber-500"></i> 예상 부가가치세 계산 리포트
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">간편 장부에 등록된 매출·매입 데이터를 바탕으로 계산합니다.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="taxTypeSelect" onchange="loadEstimate()" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-blue-500">
+                            <option value="일반과세자">일반과세자</option>
+                            <option value="간이과세자">간이과세자</option>
+                        </select>
+                        <button onclick="loadEstimate()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
+                            다시 계산
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 요약 카드 4종 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                        <p class="text-xs text-slate-500 mb-1">총 매출액</p>
+                        <p id="estTotalSales" class="text-xl font-bold text-slate-900">0원</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                        <p class="text-xs text-slate-500 mb-1">총 매입액</p>
+                        <p id="estTotalPurchase" class="text-xl font-bold text-slate-900">0원</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <p class="text-xs text-emerald-700 mb-1">공제 가능 매입세액</p>
+                        <p id="estDeductibleVat" class="text-xl font-bold text-emerald-700">0원</p>
+                    </div>
+                    <div class="p-4 rounded-xl bg-blue-50 border border-blue-200">
+                        <p class="text-xs text-blue-700 mb-1">예상 납부 부가세</p>
+                        <p id="estVatToPay" class="text-xl font-bold text-blue-700">0원</p>
+                    </div>
+                </div>
+
+                <!-- 안내 문구 -->
+                <div id="estNoteBox" class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+                    <i class="fa-solid fa-circle-info mr-1.5"></i>
+                    <span id="estNoteText">계산 버튼을 눌러 예상 세액을 확인해 보세요.</span>
+                </div>
+                <p id="estDisclaimer" class="text-[11px] text-slate-400 mt-3 text-center">
+                    본 계산 결과는 참고용이며 실제 납부세액은 홈택스 신고 기준을 따릅니다.
+                </p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- API 서버 주소 설정 모달 -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6">
+            <h3 class="text-base font-bold text-slate-900 mb-2">백엔드 API 서버 주소 설정</h3>
+            <p class="text-xs text-slate-500 mb-4">로컬 FastAPI 서버 또는 Render에 배포한 서버 주소를 입력하세요.</p>
+            <input id="apiBaseUrlInput" type="url" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm mb-4 focus:outline-none focus:border-blue-500" placeholder="http://127.0.0.1:8000" />
+            <div class="flex justify-end gap-2">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-600 hover:bg-slate-50">취소</button>
+                <button onclick="saveApiBaseUrl()" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">저장</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 기본 API 서버 주소 (localStorage에 저장된 값이 있으면 사용)
+        let API_BASE = localStorage.getItem('taxmate_api_base') || 'http://127.0.0.1:8000';
+
+        // 페이지 로드 시 초기화
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('txDate').value = new Date().toISOString().split('T')[0];
+            checkServerHealth();
+        });
+
+        // 알림 토스트 표시 (alert 대신 사용)
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            const styles = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            toast.className = `fixed top-20 right-4 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-medium ${styles[type] || styles.info}`;
+            toast.textContent = message;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        // 금액 포맷 (예: 55,000원)
+        function formatWon(num) {
+            return Number(num || 0).toLocaleString('ko-KR') + '원';
+        }
+
+        // XSS 방지용 이스케이프
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text || '';
+            return div.innerHTML;
+        }
+
+        // 서버 상태 확인 (/health)
+        async function checkServerHealth() {
+            const badge = document.getElementById('serverStatusBadge');
+            try {
+                const res = await fetch(`${API_BASE}/health`);
+                if (res.ok) {
+                    badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium';
+                    badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> 서버 연결됨';
+                    return;
+                }
+            } catch (e) { /* 연결 실패 처리 */ }
+            badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-medium';
+            badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> 연결 안됨';
+        }
+
+        // 설정 모달 열기/닫기/저장
+        function openSettingsModal() {
+            document.getElementById('apiBaseUrlInput').value = API_BASE;
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+        function closeSettingsModal() {
+            document.getElementById('settingsModal').classList.add('hidden');
+        }
+        function saveApiBaseUrl() {
+            const val = document.getElementById('apiBaseUrlInput').value.trim().replace(/\/$/, '');
+            if (!val) return;
+            API_BASE = val;
+            localStorage.setItem('taxmate_api_base', API_BASE);
+            closeSettingsModal();
+            showToast('API 서버 주소가 저장되었습니다.', 'success');
+            checkServerHealth();
+        }
+
+        // 탭 전환
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabName;
+                btn.className = active
+                    ? 'tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap transition'
+                    : 'tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition';
+            });
+
+            if (tabName === 'ledger') loadLedgerList();
+            if (tabName === 'estimate') loadEstimate();
+        }
+
+        // =====================================================================
+        // 1. AI 세무 상담 (/tax/ask)
+        // =====================================================================
+        function setQuickQuestion(q) {
+            document.getElementById('chatInput').value = q;
+            document.getElementById('chatInput').focus();
+        }
+
+        function appendChatBubble(role, htmlContent) {
+            const container = document.getElementById('chatMessages');
+            const wrapper = document.createElement('div');
+            if (role === 'user') {
+                wrapper.className = 'flex justify-end';
+                wrapper.innerHTML = `<div class="bg-blue-600 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 max-w-[85%] text-sm leading-relaxed">${htmlContent}</div>`;
+            } else {
+                wrapper.className = 'flex items-start gap-3';
+                wrapper.innerHTML = `
+                    <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0">
+                        <i class="fa-solid fa-robot text-sm"></i>
+                    </div>
+                    <div class="bg-slate-100 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[85%] text-sm leading-relaxed text-slate-800">${htmlContent}</div>
+                `;
+            }
+            container.appendChild(wrapper);
+            container.scrollTop = container.scrollHeight;
+            return wrapper;
+        }
+
+        async function handleAskTax(e) {
+            e.preventDefault();
+            const input = document.getElementById('chatInput');
+            const btn = document.getElementById('chatSubmitBtn');
+            const question = input.value.trim();
+            if (!question) return;
+
+            appendChatBubble('user', escapeHtml(question));
+            input.value = '';
+            btn.disabled = true;
+
+            const loadingBubble = appendChatBubble('ai', '<i class="fa-solid fa-spinner fa-spin mr-1.5 text-blue-600"></i>세법 자료를 검색해 답변을 작성 중입니다...');
+
+            try {
+                const res = await fetch(`${API_BASE}/tax/ask`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question, top_k: 3 })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || '요청 실패');
+
+                let refsHtml = '';
+                if (data.references && data.references.length > 0) {
+                    const tags = data.references.map(r =>
+                        `<span class="inline-block text-[11px] px-2 py-0.5 bg-white border border-slate-200 rounded-md text-slate-600">
+                            ${escapeHtml(r.law_ref || r.title)} (${Math.round((r.similarity || 0) * 100)}%)
+                        </span>`
+                    ).join(' ');
+                    refsHtml = `<div class="mt-3 pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center gap-1.5">
+                        <span class="text-[11px] font-semibold text-slate-500 mr-1">근거 조문:</span>${tags}
+                    </div>`;
+                }
+
+                loadingBubble.querySelector('.bg-slate-100').innerHTML =
+                    `<div class="whitespace-pre-line">${escapeHtml(data.answer)}</div>${refsHtml}`;
+            } catch (err) {
+                loadingBubble.querySelector('.bg-slate-100').innerHTML =
+                    `<span class="text-rose-600"><i class="fa-solid fa-circle-exclamation mr-1"></i>오류가 발생했습니다: ${escapeHtml(err.message)}</span>`;
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // =====================================================================
+        // 2. 간편 장부 (/ledger/create, /ledger/list)
+        // =====================================================================
+        function toggleDeductibleField() {
+            const type = document.getElementById('txType').value;
+            document.getElementById('deductibleWrapper').style.display = type === '매입' ? 'flex' : 'none';
+        }
+
+        async function handleCreateLedger(e) {
+            e.preventDefault();
+            const btn = document.getElementById('ledgerSubmitBtn');
+            btn.disabled = true;
+
+            const payload = {
+                tx_date: document.getElementById('txDate').value,
+                tx_type: document.getElementById('txType').value,
+                vendor_name: document.getElementById('vendorName').value.trim() || null,
+                category: document.getElementById('category').value.trim() || '기타',
+                total_amount: Number(document.getElementById('totalAmount').value),
+                payment_method: document.getElementById('paymentMethod').value,
+                is_deductible: document.getElementById('isDeductible').checked,
+                memo: document.getElementById('memo').value.trim() || null
+            };
+
+            try {
+                const res = await fetch(`${API_BASE}/ledger/create`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || '등록 실패');
+
+                showToast('장부에 성공적으로 등록되었습니다!', 'success');
+                document.getElementById('vendorName').value = '';
+                document.getElementById('totalAmount').value = '';
+                document.getElementById('memo').value = '';
+                loadLedgerList();
+            } catch (err) {
+                showToast(`등록 실패: ${err.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function loadLedgerList() {
+            const tbody = document.getElementById('ledgerTableBody');
+            try {
+                const res = await fetch(`${API_BASE}/ledger/list?limit=50`);
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || '조회 실패');
+
+                const items = data.items || [];
+                if (items.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">등록된 장부 내역이 없습니다.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = items.map(item => {
+                    const isSale = item.tx_type === '매출';
+                    const typeBadge = isSale
+                        ? '<span class="px-2 py-0.5 text-xs rounded-md bg-blue-50 text-blue-700 font-medium">매출</span>'
+                        : '<span class="px-2 py-0.5 text-xs rounded-md bg-amber-50 text-amber-700 font-medium">매입</span>';
+                    const deductBadge = isSale
+                        ? '<span class="text-slate-300">-</span>'
+                        : (item.is_deductible
+                            ? '<span class="text-emerald-600 font-semibold text-xs">가능</span>'
+                            : '<span class="text-rose-500 text-xs">불공제</span>');
+
+                    return `<tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">${escapeHtml(item.tx_date)}</td>
+                        <td class="py-2.5 px-3 whitespace-nowrap">${typeBadge}</td>
+                        <td class="py-2.5 px-3">
+                            <div class="font-medium text-slate-800">${escapeHtml(item.vendor_name || '-')}</div>
+                            <div class="text-xs text-slate-400">${escapeHtml(item.category || '')} ${item.memo ? '· ' + escapeHtml(item.memo) : ''}</div>
+                        </td>
+                        <td class="py-2.5 px-3 text-right font-semibold whitespace-nowrap">${formatWon(item.total_amount)}</td>
+                        <td class="py-2.5 px-3 text-right text-slate-500 whitespace-nowrap">${formatWon(item.vat_amount)}</td>
+                        <td class="py-2.5 px-3 text-center whitespace-nowrap">${deductBadge}</td>
+                    </tr>`;
+                }).join('');
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-rose-500">불러오기 실패: ${escapeHtml(err.message)}</td></tr>`;
+            }
+        }
+
+        // =====================================================================
+        // 3. 예상 세액 계산 (/tax/estimate)
+        // =====================================================================
+        async function loadEstimate() {
+            const taxType = document.getElementById('taxTypeSelect').value;
+            try {
+                const res = await fetch(`${API_BASE}/tax/estimate?tax_type=${encodeURIComponent(taxType)}`);
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || '계산 실패');
+
+                document.getElementById('estTotalSales').textContent = formatWon(data.total_sales);
+                document.getElementById('estTotalPurchase').textContent = formatWon(data.total_purchase);
+                document.getElementById('estDeductibleVat').textContent = formatWon(data.deductible_purchase_vat);
+                document.getElementById('estVatToPay').textContent = formatWon(data.estimated_vat_to_pay);
+                document.getElementById('estNoteText').textContent = data.note || '';
+                document.getElementById('estDisclaimer').textContent = data.disclaimer || '';
+            } catch (err) {
+                showToast(`예상 세액 계산 실패: ${err.message}`, 'error');
+            }
+        }
+    </script>
+</body>
+</html>
