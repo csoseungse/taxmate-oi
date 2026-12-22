@@ -2,6 +2,7 @@ from typing import Optional, Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
 from app.db import supabase
@@ -26,6 +27,7 @@ app.add_middleware(
 )
 
 FRONTEND_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+app.mount("/assets", StaticFiles(directory=FRONTEND_INDEX.parent / "assets"), name="assets")
 
 
 # ==============================================================================

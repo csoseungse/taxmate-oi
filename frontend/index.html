@@ -19,87 +19,96 @@
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
     </style>
+    <link rel="icon" type="image/svg+xml" href="./assets/taxmate.svg" />
+    <link rel="stylesheet" href="./assets/theme.css" />
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
-
-    <!-- 상단 헤더 -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
-                    <i class="fa-solid fa-calculator text-base"></i>
-                </div>
-                <div>
-                    <h1 class="text-lg font-bold text-slate-900 leading-tight">TaxMate AI</h1>
-                    <p class="text-[11px] text-slate-500">소상공인 AI 세무 상담 · 간편 장부</p>
-                </div>
-            </div>
-
-            <!-- API 서버 주소 설정 및 상태 표시 -->
-            <div class="flex items-center gap-2 text-xs">
-                <span id="serverStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium">
+<body class="min-h-screen">
+    <header class="site-header">
+        <div class="shell site-bar">
+            <a href="./" class="wordmark">
+                <img src="./assets/taxmate.svg" alt="" width="39" height="39" />
+                <span>TaxMate <span>AI</span></span>
+            </a>
+            <nav class="site-nav" aria-label="세무 도구">
+                <button type="button" class="tab-btn" data-tab="chat" aria-current="page" onclick="switchTab('chat')">
+                    <i class="fa-regular fa-comments" aria-hidden="true"></i> AI 세무 상담
+                </button>
+                <button type="button" class="tab-btn" data-tab="ledger" onclick="switchTab('ledger')">
+                    <i class="fa-solid fa-book" aria-hidden="true"></i> 간편 장부
+                </button>
+                <button type="button" class="tab-btn" data-tab="estimate" onclick="switchTab('estimate')">
+                    <i class="fa-solid fa-chart-pie" aria-hidden="true"></i> 예상 세액 계산
+                </button>
+            </nav>
+            <div class="header-tools">
+                <span id="serverStatusBadge" role="status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium">
                     <span class="w-2 h-2 rounded-full bg-slate-400"></span> 확인 중
                 </span>
-                <button onclick="openSettingsModal()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition" title="API 서버 주소 설정">
-                    <i class="fa-solid fa-gear"></i>
+                <button type="button" onclick="openSettingsModal()" class="settings-button" aria-label="API 서버 주소 설정" title="API 서버 주소 설정">
+                    <i class="fa-solid fa-gear" aria-hidden="true"></i>
                 </button>
             </div>
         </div>
-
-        <!-- 탭 내비게이션 -->
-        <nav class="max-w-5xl mx-auto px-4 flex gap-1 sm:gap-2 overflow-x-auto">
-            <button data-tab="chat" onclick="switchTab('chat')" class="tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap transition">
-                <i class="fa-regular fa-comments mr-1.5"></i>AI 세무 상담
-            </button>
-            <button data-tab="ledger" onclick="switchTab('ledger')" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
-                <i class="fa-solid fa-book mr-1.5"></i>간편 장부
-            </button>
-            <button data-tab="estimate" onclick="switchTab('estimate')" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
-                <i class="fa-solid fa-chart-pie mr-1.5"></i>예상 세액 계산
-            </button>
-        </nav>
     </header>
 
     <!-- 알림 토스트 (alert 대체용) -->
     <div id="toast" class="fixed top-20 right-4 z-50 hidden max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-all"></div>
 
     <!-- 메인 콘텐츠 영역 -->
-    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
+    <main class="shell workspace">
+        <section class="hero" aria-labelledby="welcome-title">
+            <div class="hero-copy">
+                <div class="hero-label"><i class="fa-solid fa-store" aria-hidden="true"></i> 소상공인 세무 도우미</div>
+                <h1 id="welcome-title">사업에 집중하세요.<br /><span>세무는 더 쉽게.</span></h1>
+                <p>세금 질문부터 매출·매입 기록, 예상 부가세 확인까지.</p>
+            </div>
+            <div class="hero-photo" aria-hidden="true"></div>
+        </section>
 
         <!-- ================================================================ -->
         <!-- 1. AI 세무 상담 (RAG 채팅) 탭 -->
         <!-- ================================================================ -->
-        <section id="tab-chat" class="tab-panel flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" style="min-height: 560px; height: calc(100vh - 210px);">
-            <!-- 채팅 메시지 목록 -->
-            <div id="chatMessages" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                <!-- 초기 환영 메시지 -->
-                <div class="flex items-start gap-3">
-                    <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0">
-                        <i class="fa-solid fa-robot text-sm"></i>
+        <section id="tab-chat" class="tab-panel chat-layout" aria-labelledby="chat-title">
+            <div class="surface chat-card">
+                <div class="card-title">
+                    <img src="./assets/taxmate.svg" alt="" width="34" height="34" />
+                    <div>
+                        <h2 id="chat-title">AI 세무 상담</h2>
+                        <p>세법 자료를 바탕으로 답변해 드려요.</p>
                     </div>
-                    <div class="bg-slate-100 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[85%] text-sm leading-relaxed text-slate-800">
-                        안녕하세요! <strong>TaxMate AI 세무 도우미</strong>입니다.<br />
-                        부가가치세, 간이과세자 기준, 경비 처리(식대·차량유지비 등)에 대해 궁금한 점을 질문해 주세요.
-                        <div class="mt-3 flex flex-wrap gap-1.5">
-                            <button onclick="setQuickQuestion('간이과세자 부가세 납부면제 기준이 어떻게 되나요?')" class="text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:text-blue-600 transition">간이과세자 면제 기준</button>
-                            <button onclick="setQuickQuestion('직원 야근 식대도 부가세 공제가 되나요?')" class="text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:text-blue-600 transition">직원 야근 식대 공제</button>
-                            <button onclick="setQuickQuestion('사업용 카드로 승용차 주유비 결제하면 공제되나요?')" class="text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg hover:border-blue-400 hover:text-blue-600 transition">승용차 주유비 공제</button>
+                </div>
+                <!-- 채팅 메시지 목록 -->
+                <div id="chatMessages" role="log" aria-label="상담 대화" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                    <!-- 초기 환영 메시지 -->
+                    <div class="flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0">
+                            <i class="fa-solid fa-robot text-sm"></i>
+                        </div>
+                        <div class="bg-slate-100 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[85%] text-sm leading-relaxed text-slate-800">
+                            안녕하세요! <strong>TaxMate AI 세무 도우미</strong>입니다.<br />
+                            부가가치세, 간이과세자 기준, 경비 처리(식대·차량유지비 등)에 대해 궁금한 점을 질문해 주세요.
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- 채팅 입력 폼 -->
-            <div class="p-3 sm:p-4 border-t border-slate-200 bg-slate-50">
-                <form onsubmit="handleAskTax(event)" class="flex gap-2">
-                    <input id="chatInput" type="text" placeholder="세금 관련 질문을 입력하세요..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" required />
-                    <button id="chatSubmitBtn" type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
-                        <i class="fa-solid fa-paper-plane"></i>
-                        <span>전송</span>
-                    </button>
-                </form>
-                <p class="text-[11px] text-slate-400 mt-2 text-center">※ 본 답변은 참고용이며 최종 신고·판단은 국세청 또는 전문 세무사의 검토를 따릅니다.</p>
+                <!-- 채팅 입력 폼 -->
+                <div class="p-3 sm:p-4 border-t border-slate-200 chat-composer">
+                    <form onsubmit="handleAskTax(event)" class="flex gap-2">
+                        <input id="chatInput" aria-label="세금 질문" type="text" placeholder="세금 관련 질문을 입력하세요..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" required />
+                        <button id="chatSubmitBtn" type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap">
+                            <i class="fa-solid fa-paper-plane"></i>
+                            <span>전송</span>
+                        </button>
+                    </form>
+                    <p class="text-[11px] text-slate-400 mt-2 text-center">※ 본 답변은 참고용이며 최종 신고·판단은 국세청 또는 전문 세무사의 검토를 따릅니다.</p>
+                </div>
             </div>
+            <aside class="surface prompt-card" aria-labelledby="prompt-title">
+                <h2 id="prompt-title"><i class="fa-regular fa-lightbulb" aria-hidden="true"></i> 자주 묻는 질문</h2>
+                <button type="button" onclick="setQuickQuestion('간이과세자 부가세 납부면제 기준이 어떻게 되나요?')">간이과세자 납부 면제 기준 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+                <button type="button" onclick="setQuickQuestion('직원 야근 식대도 부가세 공제가 되나요?')">직원 야근 식대 공제 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+                <button type="button" onclick="setQuickQuestion('사업용 카드로 승용차 주유비 결제하면 공제되나요?')">승용차 주유비 공제 <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+            </aside>
         </section>
 
         <!-- ================================================================ -->
@@ -266,7 +275,8 @@
 
     <script>
         // 기본 API 서버 주소 (localStorage에 저장된 값이 있으면 사용)
-        let API_BASE = localStorage.getItem('taxmate_api_base') || 'http://127.0.0.1:8000';
+        const defaultApiBase = location.protocol === 'file:' ? 'http://127.0.0.1:8000' : location.origin;
+        let API_BASE = localStorage.getItem('taxmate_api_base') || defaultApiBase;
 
         // 페이지 로드 시 초기화
         window.addEventListener('DOMContentLoaded', () => {
@@ -339,10 +349,11 @@
             document.getElementById(`tab-${tabName}`).classList.remove('hidden');
 
             document.querySelectorAll('.tab-btn').forEach(btn => {
-                const active = btn.dataset.tab === tabName;
-                btn.className = active
-                    ? 'tab-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap transition'
-                    : 'tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition';
+                if (btn.dataset.tab === tabName) {
+                    btn.setAttribute('aria-current', 'page');
+                } else {
+                    btn.removeAttribute('aria-current');
+                }
             });
 
             if (tabName === 'ledger') loadLedgerList();
