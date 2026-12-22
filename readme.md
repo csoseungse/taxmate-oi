@@ -13,7 +13,7 @@
 | :--- | :--- | :--- |
 | **Backend** | Python, FastAPI, Uvicorn | API 서버 및 비즈니스 로직 |
 | **Database** | Supabase (PostgreSQL + `pgvector`) | 장부/회원 데이터 저장 및 세법 벡터 DB |
-| **AI Engine** | Google Gemini API (`gemini-2.5-flash`, `text-embedding-004`) | 세법 문서 임베딩 및 근거 기반(RAG) 답변 생성 |
+| **AI Engine** | OpenAI API (`gpt-4o-mini`, `text-embedding-3-small`) | 세법 문서 임베딩 및 근거 기반(RAG) 답변 생성 |
 | **Deployment** | Render | FastAPI 백엔드 서버 24시간 클라우드 호스팅 |
 | **Frontend** | HTML/CSS (Tailwind) 또는 React + Capacitor | 웹 대시보드 및 모바일 앱 패키징 |
 
@@ -35,7 +35,7 @@ taxmate-ai/
 │   ├── main.py               # FastAPI 서버 실행 파일
 │   ├── models.py             # Pydantic 요청/응답 데이터 모델
 │   ├── db.py                 # Supabase 클라이언트 연결
-│   └── rag.py                # 세법 벡터 검색 및 Gemini 답변 로직
+│   └── rag.py                # 세법 벡터 검색 및 OpenAI 답변 로직
 └── frontend/
     └── index.html            # 사용자 화면 (채팅, 장부, 세액 계산)
 ```
@@ -56,14 +56,14 @@ taxmate-ai/
   ```
 - [ ] 필수 패키지 설치 및 `requirements.txt` 생성
   ```bash
-  pip install fastapi uvicorn supabase google-genai python-dotenv pydantic
+  pip install fastapi uvicorn supabase openai python-dotenv pydantic
   pip freeze > requirements.txt
   ```
 - [ ] 루트 폴더에 `.env` 파일 생성 후 아래 값 입력
   ```env
   SUPABASE_URL="https://당신의프로젝트ID.supabase.co"
-  SUPABASE_KEY="당신의_SUPABASE_ANON_KEY"
-  GEMINI_API_KEY="당신의_GOOGLE_GEMINI_API_KEY"
+  SUPABASE_SERVICE_ROLE_KEY="당신의_SUPABASE_SERVICE_ROLE_KEY"
+  OPENAI_API_KEY="당신의_OPENAI_API_KEY"
   ```
 
 ---
@@ -82,14 +82,14 @@ taxmate-ai/
 ### 3단계: 세법 데이터 벡터화 (RAG 준비)
 - [ ] 국세청 부가가치세·종합소득세 가이드 또는 국가법령정보센터 조문 확보
 - [ ] 조항(`제OO조`) 단위로 텍스트 쪼개기 (Chunking)
-- [ ] `scripts/ingest_tax_law.py` 실행하여 Gemini 임베딩(`text-embedding-004`) 변환 후 `tax_knowledge_vectors` 테이블에 저장
+- [ ] `scripts/ingest_tax_law.py` 실행하여 OpenAI 임베딩(`text-embedding-3-small`, 768차원) 변환 후 `tax_knowledge_vectors` 테이블에 저장
 
 ---
 
 ### 4단계: FastAPI 백엔드 서버 개발 및 테스트
 - [ ] `app/main.py`에 핵심 API 엔드포인트 구현
   - `GET /health` : 서버 상태 확인
-  - `POST /tax/ask` : AI 세무 상담 (질문 벡터화 → 유사 세법 검색 → Gemini 답변)
+  - `POST /tax/ask` : AI 세무 상담 (질문 벡터화 → 유사 세법 검색 → OpenAI 답변)
   - `POST /ledger/create` : 매출/매입 내역 등록
   - `GET /ledger/list` : 장부 목록 조회
   - `GET /tax/estimate` : 예상 부가가치세 / 종합소득세 계산 결과 반환
@@ -107,7 +107,7 @@ taxmate-ai/
 - [ ] 설정 입력:
   - **Build Command:** `pip install -r requirements.txt`
   - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-- [ ] Render의 **Environment** 탭에 `SUPABASE_URL`, `SUPABASE_KEY`, `GEMINI_API_KEY` 등록
+- [ ] Render의 **Environment** 탭에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY` 등록
 - [ ] 배포 완료 후 `https://내서버주소.onrender.com/docs` 접속 확인
 
 ---

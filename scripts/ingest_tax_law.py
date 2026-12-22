@@ -3,7 +3,7 @@ import time
 from typing import List, Dict
 from dotenv import load_dotenv
 from supabase import create_client, Client
-from google import genai
+from openai import OpenAI
 
 # ==============================================================================
 # 1. 환경 변수 및 클라이언트 초기화
@@ -12,17 +12,20 @@ from google import genai
 load_dotenv()
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL")
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
+OPENAI_EMBEDDING_MODEL = (
+    os.environ.get("OPENAI_EMBEDDING_MODEL") or "text-embedding-3-small"
+)
 
-if not all([SUPABASE_URL, SUPABASE_KEY, GEMINI_API_KEY]):
+if not all([SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, OPENAI_API_KEY]):
     raise ValueError(
-        "❌ .env 파일에 SUPABASE_URL, SUPABASE_KEY, GEMINI_API_KEY가 모두 설정되어 있는지 확인해 주세요."
+        "❌ .env 파일에 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, OPENAI_API_KEY가 모두 설정되어 있는지 확인해 주세요."
     )
 
-# Supabase 및 Google GenAI 클라이언트 생성
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
-ai_client = genai.Client(api_key=GEMINI_API_KEY)
+# Supabase 및 OpenAI 클라이언트 생성
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+openai_client = OpenAI(api_key=OPENAI_API_KEY)
 
 TABLE_NAME = "tax_knowledge_vectors"
 
@@ -91,12 +94,13 @@ SAMPLE_TAX_LAWS: List[Dict[str, str]] = [
 # 3. 텍스트 -> 768차원 벡터(Embedding) 변환 함수
 # ==============================================================================
 def get_embedding(text: str) -> List[float]:
-    """Gemini Embedding API(text-embedding-004)로 텍스트를 768차원 숫자 배열로 변환합니다."""
-    response = ai_client.models.embed_content(
-        model="text-embedding-004",
-        contents=text,
+    """OpenAI 임베딩 API로 텍스트를 768차원 숫자 배열로 변환합니다."""
+    response = openai_client.embeddings.create(
+        model=OPENAI_EMBEDDING_MODEL,
+        input=text,
+        dimensions=768,
     )
-    return response.embeddings[0].values
+    return response.data[0].embedding
 
 
 # ==============================================================================
