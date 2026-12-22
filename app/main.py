@@ -1,6 +1,8 @@
 from typing import Optional, Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pathlib import Path
 
 from app.db import supabase
 from app.models import TaxAskRequest, LedgerCreateRequest
@@ -23,10 +25,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+FRONTEND_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+
 
 # ==============================================================================
 # 2. API 엔드포인트 구현
 # ==============================================================================
+@app.get("/", include_in_schema=False)
+def serve_frontend():
+    return FileResponse(FRONTEND_INDEX)
+
+
 @app.get("/health", tags=["시스템"])
 def health_check():
     """서버 정상 작동 여부를 확인합니다."""
