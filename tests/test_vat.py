@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app import members, vat
+from app import members, vat, admin_billing
 from app.main import app
 
 MEMBER = dict(id='member-one', business_name='테스트 상점', business_number='123-45-67890', tax_type='일반과세자', is_admin=False)
@@ -28,7 +28,8 @@ def transaction(id=1, **values):
 
 class MemoryDB:
     def __init__(self, transactions=None):
-        self.tables = dict(transactions=transactions or [], vat_filings=[])
+        self.tables = dict(transactions=transactions or [], vat_filings=[], document_payment_orders=[],
+                           service_fee_settings=[dict(id=admin_billing.FEE_ID, fee_amount=5000, currency='KRW', version=1)])
         self.ranges = []
 
     def table(self, name):
@@ -132,6 +133,8 @@ class VatApiTests(unittest.TestCase):
     def setUp(self):
         self.db = MemoryDB([transaction(), transaction(2, user_id='another-member'), transaction(3, tx_date='2025-07-01')])
         self.patch = patch.object(vat, 'supabase', self.db); self.patch.start(); self.addCleanup(self.patch.stop)
+        billing_patch = patch.object(admin_billing, 'supabase', self.db)
+        billing_patch.start(); self.addCleanup(billing_patch.stop)
         app.dependency_overrides[members.current_member] = lambda: MEMBER
         self.client = TestClient(app)
 
@@ -222,6 +225,10 @@ class VatApiTests(unittest.TestCase):
     def test_json_and_csv_are_review_exports_and_escape_formulas(self):
         self.db.tables['transactions'][0]['vendor_name'] = '=HYPERLINK("x")'
         filing = self.create()
+        self.ready(filing)
+        self.db.tables['vat_filings'][0].update(final_tax_amount=1000, confirmed_at='2025-07-01', confirmed_by='reviewer', confirmation_note='Reviewed')
+        self.client.post(f"/vat/filings/{filing['id']}/checkout")
+        self.db.tables['document_payment_orders'][0].update(status='paid', provider='test', provider_payment_id='verified-test', payment_verified_at='2025-07-01')
         response = self.client.get(f"/vat/filings/{filing['id']}/export?format=csv")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content.startswith(b'\xef\xbb\xbf'))
@@ -231,6 +238,31 @@ class VatApiTests(unittest.TestCase):
         self.assertEqual(response.headers['cache-control'], 'no-store')
         response = self.client.get(f"/vat/filings/{filing['id']}/export?format=json")
         self.assertEqual(response.json()['period_start'], PERIOD['period_start'])
+
+    def test_member_checkout_requires_review_then_verified_member_payment(self):
+        filing = self.create()
+        url = f"/vat/filings/{filing['id']}"
+        self.assertEqual(self.client.post(url + '/checkout').status_code, 409)
+        self.ready(filing)
+        self.db.tables['vat_filings'][0].update(final_tax_amount=1000, confirmed_at='2025-07-01', confirmed_by='reviewer', confirmation_note='Reviewed')
+        response = self.client.post(url + '/checkout', json={'amount': 1, 'status': 'paid'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['order']['amount'], 5000)
+        self.assertEqual(response.json()['order']['user_id'], MEMBER['id'])
+        self.assertEqual(response.json()['order']['status'], 'pending')
+        self.assertFalse(response.json()['can_download'])
+        self.assertFalse(response.json()['pg_connected'])
+        for format in ['csv', 'json', 'html']:
+            self.assertEqual(self.client.get(url + '/export?format=' + format).status_code, 402)
+        self.db.tables['document_payment_orders'][0]['status'] = 'paid'
+        self.assertFalse(self.client.post(url + '/checkout').json()['can_download'])
+        self.assertEqual(self.client.get(url + '/export').status_code, 402)
+        self.assertEqual(len(self.db.tables['document_payment_orders']), 1)
+
+    def test_member_cannot_checkout_another_members_filing(self):
+        filing = self.create()
+        self.db.tables['vat_filings'][0]['user_id'] = 'another-member'
+        self.assertEqual(self.client.post(f"/vat/filings/{filing['id']}/checkout").status_code, 404)
 
     def test_no_automatic_submission_endpoint_or_confirmation(self):
         info = self.client.get('/vat/connection').json()

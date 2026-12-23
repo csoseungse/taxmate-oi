@@ -4,10 +4,7 @@ alter table public.vat_filings
     add column if not exists final_tax_amount bigint,
     add column if not exists confirmed_at timestamptz,
     add column if not exists confirmed_by uuid references public.users(id),
-    add column if not exists confirmation_note text,
-    add column if not exists download_approved_at timestamptz,
-    add column if not exists download_approved_by uuid references public.users(id),
-    add column if not exists download_approved_revision integer;
+    add column if not exists confirmation_note text;
 
 create table if not exists public.service_fee_settings (
     id text primary key check (id = 'vat_document_download'),

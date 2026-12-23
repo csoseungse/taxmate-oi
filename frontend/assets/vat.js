@@ -20,6 +20,7 @@ function setVatPeriod() {
     document.getElementById('vatEnd').value = `${selectedYear}-${preset === 'previous_year' || lastYear ? '12-31' : '06-30'}`;
 }
 function resetVat() {
+    document.getElementById('vatPaymentDialog')?.remove();
     activeVatFiling = null; vatOffset = 0; vatLastCount = 0;
     document.getElementById('vatReport').textContent = '로그인 후 기간을 선택해 장부를 조회하세요.';
     document.getElementById('vatWorkflow').classList.add('hidden');
@@ -93,6 +94,9 @@ function renderVatFiling(filing) {
     renderVatReport(filing.snapshot);
     document.getElementById('vatWorkflow').classList.remove('hidden');
     document.getElementById('vatFilingState').textContent = `${vatStatuses[filing.status] || filing.status} · 버전 ${filing.version} · ${filing.period_start} ~ ${filing.period_end}`;
+    document.getElementById('vatFilingState').textContent += filing.confirmed_at
+        ? ` · 검토 확정액 ${formatWon(filing.final_tax_amount)} · 회원 수수료 결제 후 다운로드`
+        : ' · 신고 자료 검토·세액 확정 대기';
     const draft = filing.status === 'draft'; const ready = filing.status === 'ready';
     document.getElementById('vatChecks').classList.toggle('hidden', !draft);
     document.getElementById('vatHometaxStep').classList.toggle('hidden', !ready);
@@ -151,6 +155,11 @@ async function cancelVatDraft() {
 async function downloadVat(format) {
     await vatAction(async () => {
         if (!activeVatFiling) return;
+        const checkout = await vatRequest(`/filings/${encodeURIComponent(activeVatFiling.id)}/checkout`, 'POST');
+        if (!checkout.can_download) {
+            showVatPayment(checkout);
+            return;
+        }
         const token = memberToken;
         const response = await authFetch(`${API_BASE}/vat/filings/${encodeURIComponent(activeVatFiling.id)}/export?format=${format}`);
         if (token !== memberToken) return;
@@ -163,6 +172,23 @@ async function downloadVat(format) {
         link.href = url; link.download = `vat-review-${activeVatFiling.period_start}-${activeVatFiling.period_end}.${format}`;
         document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
+}
+function showVatPayment(checkout) {
+    document.getElementById('vatPaymentDialog')?.remove();
+    const dialog = document.createElement('dialog'); dialog.id = 'vatPaymentDialog';
+    dialog.className = 'rounded-xl p-6 max-w-md w-full';
+    dialog.setAttribute('aria-labelledby', 'vatPaymentTitle');
+    const title = document.createElement('h3'); title.id = 'vatPaymentTitle';
+    title.className = 'font-bold text-lg'; title.textContent = '회원 서류 다운로드 수수료 결제';
+    const details = document.createElement('p'); details.className = 'my-4 text-sm whitespace-pre-line break-all';
+    details.textContent = `신고 검토 확정액: ${formatWon(checkout.final_tax_amount)}\n회원 결제 금액: ${formatWon(checkout.order.amount)}\n주문번호: ${checkout.order.order_number}\n문서 버전: ${checkout.order.document_revision}\nPG 미연결 · 결제 대기`;
+    const notice = document.createElement('p'); notice.className = 'text-sm mb-4';
+    notice.textContent = '회원이 수수료를 결제한 뒤 다운로드할 수 있습니다. 현재 PG 연결 전이므로 실제 결제와 다운로드는 진행되지 않습니다.';
+    const pay = document.createElement('button'); pay.type = 'button'; pay.disabled = true;
+    pay.className = 'border rounded p-2 mr-3'; pay.textContent = 'PG 연결 후 회원 결제 가능';
+    const close = document.createElement('button'); close.type = 'button';
+    close.className = 'border rounded p-2'; close.textContent = '닫기'; close.onclick = () => dialog.close();
+    dialog.append(title, details, notice, pay, close); document.body.append(dialog); dialog.showModal();
 }
 async function loadVatFilings() {
     const target = document.getElementById('vatFilingList');

@@ -28,7 +28,6 @@ class FinalizeTax(BaseModel):
     final_tax_amount: int = Field(strict=True, ge=-999_999_999_999, le=999_999_999_999)
     confirmation_note: str = Field(min_length=1, max_length=2000, pattern=r'.*\S.*')
     review_completed: Literal[True]
-    approve_download: Literal[True]
 
 
 def execute(query):
@@ -62,12 +61,6 @@ def confirmed(filing):
             and bool(filing.get('confirmed_at')) and bool(filing.get('confirmed_by')))
 
 
-def download_approved(filing):
-    return (confirmed(filing) and bool(filing.get('download_approved_at'))
-            and bool(filing.get('download_approved_by'))
-            and filing.get('download_approved_revision') == revision(filing))
-
-
 def current_order(filing):
     rows = execute(supabase.table('document_payment_orders').select('*').eq('filing_id', filing['id'])
                    .eq('user_id', filing['user_id']).eq('document_revision', revision(filing))).data or []
@@ -86,8 +79,8 @@ def prevent_paid_revision_change(filing):
 
 
 def require_paid_download(filing):
-    if not download_approved(filing):
-        raise HTTPException(409, '현재 문서 버전에 대한 관리자 결재 후 서류를 다운로드할 수 있습니다.')
+    if not confirmed(filing):
+        raise HTTPException(409, '신고 자료 검토와 세액 확정 후 회원이 수수료를 결제해야 다운로드할 수 있습니다.')
     if not verified_paid(current_order(filing)):
         raise HTTPException(402, '서류 수수료 결제가 필요합니다. 다운로드 버튼에서 결제 안내를 확인하세요.')
 
@@ -141,8 +134,6 @@ def finalize(filing_id: UUID, request: FinalizeTax, member=Depends(admin_member)
         'final_tax_amount': request.final_tax_amount, 'confirmed_at': now, 'confirmed_by': member['id'],
         'confirmation_note': request.confirmation_note.strip(), 'document_revision': revision(filing) + 1,
         'version': request.version + 1, 'updated_at': now, 'events': events,
-        'download_approved_at': now, 'download_approved_by': member['id'],
-        'download_approved_revision': revision(filing) + 1,
     }).eq('id', str(filing_id)).eq('version', request.version).eq('status', filing['status'])).data or []
     if not rows:
         raise HTTPException(409, '다른 화면에서 자료가 변경되었습니다. 다시 불러와 주세요.')
@@ -158,8 +149,8 @@ def payment_list(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge
 @payment_router.post('/filings/{filing_id}/checkout')
 def checkout(filing_id: UUID, member=Depends(current_member)):
     filing = vat.owned_filing(filing_id, member)
-    if not download_approved(filing):
-        raise HTTPException(409, '관리자가 현재 문서를 결재한 뒤 수수료 결제 단계로 진행할 수 있습니다.')
+    if not confirmed(filing):
+        raise HTTPException(409, '신고 자료 검토와 세액 확정 후 회원이 수수료 결제를 진행할 수 있습니다.')
     order = current_order(filing)
     if not order:
         settings = fee_settings()

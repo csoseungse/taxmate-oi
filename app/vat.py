@@ -211,7 +211,6 @@ def refresh_filing(filing_id: UUID, request: Revision, member=Depends(current_me
         "snapshot": preview(period, member), "checks": {},
         "document_revision": filing.get("document_revision", 1) + 1,
         "final_tax_amount": None, "confirmed_at": None, "confirmed_by": None, "confirmation_note": None,
-        "download_approved_at": None, "download_approved_by": None, "download_approved_revision": None,
     })
 
 
