@@ -124,3 +124,7 @@ taxmate-ai/
 - [ ] `.env` 파일이 GitHub에 올라가지 않았는지 확인
 - [ ] Supabase 모든 테이블의 **RLS(Row Level Security) 활성화** 및 본인 데이터만 접근 가능한 정책(Policy) 적용
 - [ ] AI 상담 화면에 면책 조항(참고용 안내) 상시 노출
+
+
+## git hub 주소
+- https://github.com/csoseungse/taxmate-oi.git
