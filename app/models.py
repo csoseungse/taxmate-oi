@@ -6,10 +6,18 @@ from pydantic import BaseModel, Field
 # ==============================================================================
 # AI 세무 상담 요청 모델
 # ==============================================================================
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
 class TaxAskRequest(BaseModel):
-    question: str = Field(..., example="직원 야근 식대도 부가세 공제가 되나요?")
+    question: str = Field(..., min_length=2, max_length=2000, pattern=r".*\S.*", example="직원 야근 식대도 부가세 공제가 되나요?")
     user_id: Optional[str] = Field(None, description="회원 UUID (선택)")
-    top_k: int = Field(3, ge=1, le=10, description="검색할 유사 세법 조문 개수")
+    top_k: int = Field(8, ge=1, le=12, description="검색할 법령 청크 수")
+    case_k: int = Field(3, ge=0, le=6, description="추가 검색할 공개 상담·해석 사례 청크 수")
+    as_of: Optional[date] = Field(None, description="세법 적용 기준일. 생략하면 오늘")
+    history: list[ChatTurn] = Field(default_factory=list, max_length=6, description="현재 대화의 최근 6개 메시지")
 
 
 # ==============================================================================

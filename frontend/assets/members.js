@@ -21,6 +21,8 @@ async function memberRequest(path, method = 'GET', payload) {
 }
 function clearMember() {
     memberToken = ''; activeMember = null;
+    chatHistory = [];
+    document.getElementById('knowledgeStatus').textContent = '로그인 후 자료 현황을 확인할 수 있습니다.';
     sessionStorage.removeItem('taxmate_token');
     document.getElementById('memberStatus').textContent = '로그인하면 내 정보와 장부를 관리할 수 있습니다.';
     document.getElementById('loginForm').classList.remove('hidden');

@@ -1,0 +1,18 @@
+{
+  "description": "소상공인 상담의 국세·지방세·국제조세·징수·권리구제 범위. 각 법률과 같은 이름의 시행령·시행규칙 전문 수집 대상이며 목록은 확장할 수 있습니다.",
+  "laws": [
+    "국세기본법", "국세징수법", "부가가치세법", "소득세법", "법인세법",
+    "조세특례제한법", "상속세 및 증여세법", "종합부동산세법", "개별소비세법",
+    "교통ㆍ에너지ㆍ환경세법", "주세법", "주류 면허 등에 관한 법률", "교육세법",
+    "농어촌특별세법", "증권거래세법", "인지세법", "국제조세조정에 관한 법률",
+    "관세법", "지방세기본법", "지방세징수법", "지방세법", "지방세특례제한법",
+    "조세범 처벌법", "조세범 처벌절차법", "과세자료의 제출 및 관리에 관한 법률",
+    "국세와 지방세의 조정 등에 관한 법률", "세무사법"
+  ],
+  "official_sources": [
+    {"name": "국가법령정보 공동활용", "url": "https://open.law.go.kr/LSO/openApi/guideResult.do?htmlName=lsEfYdListGuide", "purpose": "시행일 기준 법령 목록"},
+    {"name": "법령 본문 API", "url": "https://open.law.go.kr/LSO/openApi/guideResult.do?htmlName=lsEfYdInfoGuide", "purpose": "법령·부칙·별표 텍스트"},
+    {"name": "국세청 공개 사례 안내", "url": "https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=109144", "purpose": "공개 상담사례 검색 경로"},
+    {"name": "국세청 해석례 목록 API", "url": "https://open.law.go.kr/LSO/openApi/guideResult.do?htmlName=cgmExpcNtsListGuide", "purpose": "공개 질의회신 목록과 원문 링크 수집; 목록은 본문 근거로 사용하지 않음"}
+  ]
+}

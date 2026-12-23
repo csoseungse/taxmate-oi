@@ -10,3 +10,9 @@ outputs/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# 수집한 대용량 원문·검토 자료는 로컬에 보관합니다.
+data/collected_*.jsonl
+data/case_index.jsonl
+data/*.report.json
+data/*.partial

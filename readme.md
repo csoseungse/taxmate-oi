@@ -148,7 +148,7 @@ erDiagram
 ### 3단계: 세법 데이터 벡터화 (RAG 준비)
 - [ ] 국세청 부가가치세·종합소득세 가이드 또는 국가법령정보센터 조문 확보
 - [ ] 조항(`제OO조`) 단위로 텍스트 쪼개기 (Chunking)
-- [ ] `scripts/ingest_tax_law.py` 실행하여 OpenAI 임베딩(`text-embedding-3-small`, 768차원) 변환 후 `tax_knowledge_vectors` 테이블에 저장
+- [ ] `docs/rag-data.md` 절차에 따라 공식 자료를 수집·검토하고 `scripts/ingest_tax_law.py --input <JSONL>`로 미리보기 후 `--apply`로 적재
 
 ---
 
@@ -209,3 +209,10 @@ erDiagram
 `GET /auth/me`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET/POST /members`, `GET/PUT/DELETE /members/{id}`를 제공합니다. 수정은 프로필 전체 필드와 선택적 비밀번호를 받습니다. 회원 삭제는 기존 FK 설정에 따라 장부·상담·세션도 삭제합니다. RLS와 권한 회수로 익명 DB 직접 접근을 차단하고 서버 service_role 클라이언트를 사용합니다.
 
 외부 DB/AI 호출 없이 검증: `.venv/Scripts/python.exe -m unittest discover -s tests -v`
+
+
+## 공식 법령·공개 사례 RAG
+
+법률 27종과 각 시행령·시행규칙 전문 수집 도구, 공개 상담·해석례 입력, 의미+키워드 결합 검색, 적용 기준일·후속 대화·원문 인용을 추가했습니다. 공식 API 승인과 원문 적재 전에는 전체 자료를 검색할 수 없습니다. 실제 공식 회신 요약 3건을 `data/public_cases.jsonl`로 제공합니다.
+
+발급·수집 범위·사례 추가·마이그레이션·비용 발생 적재·갱신 방법: [공식 세법·공개 사례 RAG 운영](docs/rag-data.md).

@@ -8,7 +8,7 @@ from pathlib import Path
 from app.members import router as members_router, current_member
 from app.db import supabase
 from app.models import TaxAskRequest, LedgerCreateRequest
-from app.rag import ask_tax_rag
+from app.rag import ask_tax_rag, KnowledgeUnavailable
 
 # ==============================================================================
 # 1. FastAPI 앱 생성 및 CORS 설정
@@ -55,9 +55,24 @@ def ask_tax_ai(req: TaxAskRequest, member=Depends(current_member)):
             question=req.question,
             user_id=member["id"],
             top_k=req.top_k,
+            case_k=req.case_k,
+            as_of=req.as_of,
+            history=req.history,
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"AI 상담 처리 중 오류 발생: {e}")
+    except KnowledgeUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    except Exception:
+        raise HTTPException(status_code=502, detail="AI 상담 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.") from None
+
+
+@app.get("/tax/knowledge/status", tags=["AI 세무 상담"])
+def knowledge_status(member=Depends(current_member)):
+    """실제 적재된 공개 자료 현황. DB/AI 정상 동작 전체를 보장하지 않습니다."""
+    try:
+        groups = supabase.rpc("tax_knowledge_status", {}).execute().data or []
+        return {"groups": groups, "note": "적재 현황이며 전체 세법·사례의 완전성이나 최신성을 보장하지 않습니다."}
+    except Exception:
+        raise HTTPException(503, "자료 현황을 조회하지 못했습니다. RAG 스키마 적용 및 DB 연결을 확인해 주세요.") from None
 
 
 @app.post("/ledger/create", tags=["간편 장부"])
