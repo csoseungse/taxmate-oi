@@ -9,6 +9,7 @@ from app.members import router as members_router, current_member
 from app.db import supabase
 from app.models import TaxAskRequest, LedgerCreateRequest
 from app.rag import ask_tax_rag, KnowledgeUnavailable
+from app.vat import router as vat_router
 
 # ==============================================================================
 # 1. FastAPI 앱 생성 및 CORS 설정
@@ -28,6 +29,7 @@ app.add_middleware(
 )
 
 app.include_router(members_router)
+app.include_router(vat_router)
 
 FRONTEND_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
 app.mount("/assets", StaticFiles(directory=FRONTEND_INDEX.parent / "assets"), name="assets")

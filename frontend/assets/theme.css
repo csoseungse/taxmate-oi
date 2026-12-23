@@ -77,3 +77,9 @@ body {
     .chat-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .chat-card { height: 360px; }
 }
+
+/* 신고 탭 추가 후 중간 화면에서도 메뉴 접근 유지 */
+@media (min-width: 761px) and (max-width: 1120px) {
+    .site-bar { flex-wrap: wrap; gap: 9px; padding-block: 11px; }
+    .site-nav { order: 3; width: 100%; overflow-x: auto; }
+}

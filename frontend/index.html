@@ -36,6 +36,7 @@
                 <button type="button" class="tab-btn" data-tab="ledger" onclick="switchTab('ledger')">
                     <i class="fa-solid fa-book" aria-hidden="true"></i> 간편 장부
                 </button>
+                <button type="button" class="tab-btn" data-tab="vat" onclick="switchTab('vat')"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i> 부가세 신고</button>
                 <button type="button" class="tab-btn" data-tab="members" onclick="switchTab('members')"><i class="fa-solid fa-users"></i> 회원관리</button>
                 <button type="button" class="tab-btn" data-tab="estimate" onclick="switchTab('estimate')">
                     <i class="fa-solid fa-chart-pie" aria-hidden="true"></i> 예상 세액 계산
@@ -268,6 +269,76 @@
             </div>
         </section>
 
+        <section id="tab-vat" class="tab-panel hidden space-y-5" aria-labelledby="vatTitle">
+            <div class="surface p-5 space-y-3">
+                <h2 id="vatTitle" class="text-xl font-bold">부가세 신고 · 홈택스 직접 제출</h2>
+                <p class="text-sm text-slate-600">① 기간별 장부 확인 → ② 검토자료 저장·확인 → ③ 홈택스에서 직접 인증·신고 → ④ 접수정보 등록</p>
+                <p class="text-xs text-slate-500">이 앱은 홈택스 비밀번호·인증서를 받지 않습니다. 홈택스 신고 화면의 자동 입력·자동 제출·접수 자동 검증은 지원하지 않습니다.</p>
+                <form id="vatPeriodForm" onsubmit="previewVat(event)" class="flex flex-wrap items-end gap-3">
+                    <label class="text-sm">기간 선택<select id="vatPreset" onchange="setVatPeriod()" class="block border rounded-lg p-2"><option value="last_half">최근 종료된 반기</option><option value="previous_year">직전 연도 전체</option><option value="custom">직접 지정</option></select></label>
+                    <label class="text-sm">과세기간 시작<input id="vatStart" type="date" required onchange="document.getElementById('vatPreset').value='custom'" class="block border rounded-lg p-2"></label>
+                    <label class="text-sm">과세기간 종료<input id="vatEnd" type="date" required onchange="document.getElementById('vatPreset').value='custom'" class="block border rounded-lg p-2"></label>
+                    <button class="bg-blue-600 text-white rounded-lg px-4 py-2">장부 집계 조회</button>
+                    <button type="button" onclick="saveVatDraft()" class="border rounded-lg px-4 py-2">신고 준비 내역 저장</button>
+                </form>
+                <p class="text-xs text-slate-500">일반·간이, 개인·법인, 폐업·유형전환 등에 맞는 과세기간은 홈택스에서 확인하세요. 기간 선택이 신고 유형을 자동 결정하지 않습니다.</p>
+            </div>
+            <div id="vatReport" class="surface p-5" aria-live="polite">로그인 후 기간을 선택해 장부를 조회하세요.</div>
+            <div id="vatWorkflow" class="hidden surface p-5 space-y-4">
+                <h3 class="font-bold">저장된 검토자료와 신고 진행</h3>
+                <p id="vatFilingState" role="status" class="text-sm"></p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="downloadVat('csv')" class="border rounded-lg px-3 py-2 text-sm">거래내역 CSV 다운로드</button>
+                    <button type="button" onclick="downloadVat('json')" class="border rounded-lg px-3 py-2 text-sm">전체 검토자료 JSON 다운로드</button>
+                    <button id="vatRefresh" type="button" onclick="changeVat('refresh')" class="border rounded-lg px-3 py-2 text-sm">최신 장부로 갱신·재검토</button>
+                    <button id="vatCancel" type="button" onclick="cancelVatDraft()" class="border text-rose-600 rounded-lg px-3 py-2 text-sm">앱 준비 내역 취소</button>
+                </div>
+                <p class="text-xs text-slate-500">다운로드 파일은 검토자료이며 홈택스 전자신고 업로드 파일이 아닙니다. 갱신하면 확인 항목을 다시 검토해야 합니다. 앱 준비 취소는 홈택스 신고를 취소하지 않습니다.</p>
+                <form id="vatChecks" onsubmit="confirmVatReady(event)" class="space-y-3 text-sm">
+                    <h4 class="font-semibold">신고 전 자료 확인</h4>
+                    <label class="block"><input name="business_details_checked" type="checkbox" required> 사업자번호·과세유형·과세기간을 확인했습니다.</label>
+                    <label class="block"><input name="outside_ledger_checked" type="checkbox" required> 장부 외 매출·매입·누락 거래를 확인했습니다.</label>
+                    <label class="block"><input name="tax_treatment_checked" type="checkbox" required> 실제 증빙의 세액·공제·영세율·면세 거래를 확인했습니다.</label>
+                    <label class="block"><input name="hometax_data_checked" type="checkbox" required> 홈택스 매출·매입 등 신고도움 자료와 대조했습니다.</label>
+                    <label class="block"><input name="attachments_checked" type="checkbox" required> 가산세·공제·기납부세액과 필요한 부속서류를 확인했습니다.</label>
+                    <label class="block text-slate-600"><input name="no_activity_confirmed" type="checkbox"> 등록 장부가 없는 경우, 장부 외 거래를 포함해 실제 무실적임을 확인했습니다.</label>
+                    <button class="bg-blue-600 text-white rounded-lg px-4 py-2">자료 확인 완료</button>
+                </form>
+                <div id="vatHometaxStep" class="hidden rounded-xl border bg-slate-50 p-4 space-y-3">
+                    <h4 class="font-bold">홈택스에서 직접 신고하기</h4>
+                    <ol class="list-decimal pl-5 text-sm space-y-1">
+                        <li>아래 링크로 홈택스를 열고 본인 인증을 진행하세요.</li>
+                        <li>세금신고 → 부가가치세 신고에서 해당 사업자·신고 유형·과세기간을 선택하세요.</li>
+                        <li>홈택스 자료와 검토자료를 대조해 신고서·부속서류를 작성하세요.</li>
+                        <li>신고서 미리보기와 납부·환급세액을 확인한 뒤 직접 최종 제출하세요.</li>
+                        <li>신고내역에서 접수증을 확인하고 이 화면에 접수정보를 등록하세요.</li>
+                    </ol>
+                    <a href="https://www.hometax.go.kr/" target="_blank" rel="noopener noreferrer" class="inline-block bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold">홈택스 열기 · 직접 인증·제출</a>
+                    <p class="text-xs text-slate-500">홈택스 메뉴는 개편에 따라 달라질 수 있습니다. 앱의 자료 확인 완료는 세금 신고 완료를 의미하지 않습니다. 신고와 납부도 별도 절차입니다.</p>
+                </div>
+                <form id="vatReceiptForm" onsubmit="recordVatReceipt(event)" class="hidden border-t pt-4 space-y-3">
+                    <h4 class="font-bold">홈택스 접수증 정보 등록 (사용자 직접 확인)</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                        <label>접수번호<input name="receipt_number" required minlength="8" maxlength="60" pattern="[A-Za-z0-9-]+" class="block w-full border rounded-lg p-2" placeholder="홈택스 접수증의 번호"></label>
+                        <label>실제 접수일<input name="receipt_date" required type="date" class="block w-full border rounded-lg p-2"></label>
+                        <label>접수증 사업자번호<input name="business_number" required pattern="[0-9]{10}" maxlength="10" class="block w-full border rounded-lg p-2" placeholder="하이픈 제외 10자리"></label>
+                        <label>접수증 납부(환급)세액 · 원<input name="reported_tax_amount" required type="number" step="1" min="-999999999999" max="999999999999" class="block w-full border rounded-lg p-2" placeholder="환급액은 음수로 입력"></label>
+                        <label>접수증 과세기간 시작<input name="period_start" required type="date" class="block w-full border rounded-lg p-2"></label>
+                        <label>접수증 과세기간 종료<input name="period_end" required type="date" class="block w-full border rounded-lg p-2"></label>
+                    </div>
+                    <label class="block text-sm"><input name="receipt_checked" type="checkbox" required> 홈택스의 실제 접수증에서 사업자·기간·접수번호·세액을 직접 확인했습니다.</label>
+                    <p class="text-xs text-slate-500">입력한 접수정보는 사용자 기록이며 국세청 접수 여부를 자동으로 확인한 결과가 아닙니다.</p>
+                    <button class="bg-blue-600 text-white rounded-lg px-4 py-2">접수정보 기록</button>
+                </form>
+                <p id="vatReceiptSummary" class="hidden text-sm break-words"></p>
+            </div>
+            <div class="surface p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-bold">내 신고 준비 내역</h3><button type="button" onclick="loadVatFilings()" class="border rounded px-3 py-1 text-sm">새로고침</button></div>
+                <div id="vatFilingList" class="space-y-2" aria-live="polite">로그인 후 조회할 수 있습니다.</div>
+                <div id="vatPagination" class="hidden flex gap-3 text-sm"><button type="button" onclick="vatPage(-1)" class="border rounded p-2">이전</button><button type="button" onclick="vatPage(1)" class="border rounded p-2">다음</button></div>
+            </div>
+        </section>
+
         <section id="tab-members" class="tab-panel hidden space-y-6">
             <div class="bg-white rounded-2xl border p-6 space-y-4">
                 <h2 class="text-xl font-bold">회원관리</h2>
@@ -403,6 +474,7 @@
                 }
             });
 
+            if (tabName === 'vat') { initVatPeriod(); loadVatFilings(); }
             if (tabName === 'members') loadMembers();
             if (tabName === 'ledger') loadLedgerList();
             if (tabName === 'estimate') loadEstimate();
@@ -592,5 +664,6 @@
     </script>
     <script src="/assets/members.js"></script>
     <script src="/assets/rag.js"></script>
+    <script src="/assets/vat.js"></script>
 </body>
 </html>
