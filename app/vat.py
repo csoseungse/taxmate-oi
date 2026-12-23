@@ -5,6 +5,7 @@
 import csv
 import io
 import json
+from html import escape
 import re
 from datetime import date, datetime, timezone
 from typing import Literal
@@ -125,7 +126,7 @@ def build_report(member, period, rows):
                                       if member.get("tax_type") == "일반과세자" else None)
     warnings = [
         "등록 장부만 집계했습니다. 홈택스 매출·매입, 카드·현금영수증과 장부 외 거래를 대조하세요.",
-        "기존 장부는 입력 금액을 10% 과세 거래로 나누어 저장합니다. 영세율·면세·혼합 거래와 실제 증빙 세액은 홈택스에서 재확인하세요.",
+        "공급가액·세액을 별도 입력하지 않은 기존 장부는 10% 과세 거래로 나누어 저장합니다. 영세율·면세·혼합 거래와 실제 증빙 세액은 홈택스에서 재확인하세요.",
         "장부의 공제 표시가 법적 공제를 확정하지 않습니다. 불공제·가산세·각종 공제·기납부세액·환급 요건은 반영하지 않았습니다.",
     ]
     if member.get("tax_type") == "간이과세자":
@@ -203,8 +204,15 @@ def refresh_filing(filing_id: UUID, request: Revision, member=Depends(current_me
     filing = owned_filing(filing_id, member)
     if filing["status"] not in ("draft", "ready"):
         raise HTTPException(409, "접수정보 등록·취소 후에는 검토자료를 갱신할 수 없습니다.")
+    from app.admin_billing import prevent_paid_revision_change
+    prevent_paid_revision_change(filing)
     period = FilingPeriod(period_start=filing["period_start"], period_end=filing["period_end"])
-    return update_filing(filing, member, request.version, "draft", {"snapshot": preview(period, member), "checks": {}})
+    return update_filing(filing, member, request.version, "draft", {
+        "snapshot": preview(period, member), "checks": {},
+        "document_revision": filing.get("document_revision", 1) + 1,
+        "final_tax_amount": None, "confirmed_at": None, "confirmed_by": None, "confirmation_note": None,
+        "download_approved_at": None, "download_approved_by": None, "download_approved_revision": None,
+    })
 
 
 @router.post("/filings/{filing_id}/ready")
@@ -241,6 +249,8 @@ def cancel_filing(filing_id: UUID, request: Revision, member=Depends(current_mem
     filing = owned_filing(filing_id, member)
     if filing["status"] not in ("draft", "ready"):
         raise HTTPException(409, "이 앱에서는 홈택스 신고를 취소할 수 없습니다.")
+    from app.admin_billing import prevent_paid_revision_change
+    prevent_paid_revision_change(filing)
     return update_filing(filing, member, request.version, "cancelled")
 
 
@@ -250,16 +260,37 @@ def csv_text(value):
 
 
 @router.get("/filings/{filing_id}/export")
-def export_filing(filing_id: UUID, format: Literal["csv", "json"] = "csv", member=Depends(current_member)):
+def export_filing(filing_id: UUID, format: Literal["csv", "json", "html"] = "csv", member=Depends(current_member)):
     filing = owned_filing(filing_id, member)
+    from app.admin_billing import require_paid_download
+    require_paid_download(filing)
     headers = {"Cache-Control": "no-store", "Content-Disposition": f'attachment; filename="vat-review-{filing_id}.{format}"'}
+    review = {key: filing.get(key) for key in ('final_tax_amount', 'confirmed_at', 'confirmation_note', 'document_revision')}
     if format == "json":
-        return Response(json.dumps(filing["snapshot"], ensure_ascii=False), media_type="application/json", headers=headers)
+        return Response(json.dumps({**filing["snapshot"], "admin_review": review}, ensure_ascii=False), media_type="application/json", headers=headers)
+    if format == "html":
+        report = filing['snapshot']
+        text = lambda value: escape(str(value if value is not None else ''))
+        rows = ''.join('<tr>' + ''.join('<td>' + text(row.get(key)) + '</td>' for key in
+            ('tx_date', 'tx_type', 'vendor_name', 'supply_amount', 'vat_amount', 'total_amount')) + '</tr>' for row in report['transactions'])
+        html = f'''<!doctype html><html lang="ko"><meta charset="utf-8"><title>부가세 검토 확정자료</title>
+<style>body{{font-family:sans-serif;padding:32px;line-height:1.7}}table{{border-collapse:collapse;width:100%}}td,th{{border:1px solid #ccc;padding:6px}}p{{white-space:pre-wrap}}</style>
+<h1>부가세 검토 확정자료</h1><p>{text(report['business']['business_name'])} · {text(report['business']['business_number'])}</p>
+<p>과세기간: {text(filing['period_start'])} ~ {text(filing['period_end'])}</p>
+<h2>관리자 검토 확정 납부(환급)세액: {text(filing['final_tax_amount'])}원</h2>
+<p>확정일: {text(filing['confirmed_at'])}\n문서 버전: {text(filing.get('document_revision', 1))}\n{ text(filing['confirmation_note'])}</p>
+<p>{text(NOTICE)}\n본 자료는 홈택스 직접 입력을 위한 참고자료이며 국세청 접수·납부 완료를 의미하지 않습니다.</p>
+<table><thead><tr><th>거래일</th><th>구분</th><th>거래처</th><th>공급가액</th><th>세액</th><th>총액</th></tr></thead><tbody>{rows}</tbody></table></html>'''
+        headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        return Response(html, media_type='text/html', headers=headers)
     stream = io.StringIO()
     writer = csv.writer(stream)
     writer.writerow(["신고 검토자료", NOTICE])
     writer.writerow(["과세기간", filing["period_start"], filing["period_end"]])
     writer.writerow(["생성시점", filing["snapshot"]["generated_at"]])
+    writer.writerow(["관리자 검토 확정 납부(환급)세액", filing["final_tax_amount"], "원"])
+    writer.writerow(["검토 확정일", filing["confirmed_at"]])
+    writer.writerow(["검토 메모", csv_text(filing["confirmation_note"])])
     writer.writerow(["거래일", "구분", "거래처", "분류", "공급가액", "장부 세액", "합계", "결제수단", "장부 공제표시", "메모"])
     for row in filing["snapshot"]["transactions"]:
         writer.writerow([csv_text(row.get("tx_date")), csv_text(row.get("tx_type")), csv_text(row.get("vendor_name")),

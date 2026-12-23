@@ -1,3 +1,5 @@
+import hashlib
+import json
 from typing import Optional, Literal
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +12,9 @@ from app.db import supabase
 from app.models import TaxAskRequest, LedgerCreateRequest
 from app.rag import ask_tax_rag, KnowledgeUnavailable
 from app.vat import router as vat_router
+from app.evidence import router as evidence_router
+from app.receipt_ai import router as receipt_ai_router
+from app.admin_billing import admin_router, payment_router
 
 # ==============================================================================
 # 1. FastAPI 앱 생성 및 CORS 설정
@@ -30,6 +35,10 @@ app.add_middleware(
 
 app.include_router(members_router)
 app.include_router(vat_router)
+app.include_router(evidence_router)
+app.include_router(receipt_ai_router)
+app.include_router(admin_router)
+app.include_router(payment_router)
 
 FRONTEND_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
 app.mount("/assets", StaticFiles(directory=FRONTEND_INDEX.parent / "assets"), name="assets")
@@ -81,7 +90,7 @@ def knowledge_status(member=Depends(current_member)):
 def create_ledger(item: LedgerCreateRequest, member=Depends(current_member)):
     """매출 또는 매입 내역을 간편 장부(transactions)에 등록합니다."""
     try:
-        supply_amount = round(item.total_amount / 1.1)
+        supply_amount = item.supply_amount if item.supply_amount is not None else round(item.total_amount / 1.1)
         vat_amount = item.total_amount - supply_amount
 
         row = {
@@ -98,10 +107,25 @@ def create_ledger(item: LedgerCreateRequest, member=Depends(current_member)):
         }
         row["user_id"] = member["id"]
 
-        res = supabase.table("transactions").insert(row).execute()
+        if item.client_request_id:
+            row["client_request_id"] = str(item.client_request_id)
+            row["request_hash"] = hashlib.sha256(json.dumps(row, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+            prior = supabase.table("transactions").select("*").eq("user_id", member["id"]).eq("client_request_id", str(item.client_request_id)).execute().data or []
+            if prior:
+                if prior[0].get("request_hash") != row["request_hash"]:
+                    raise HTTPException(409, "같은 증빙으로 이미 등록된 거래입니다. 기존 거래 내역을 확인하세요.")
+                return {"message": "이미 등록된 장부입니다.", "data": prior[0]}
+        try:
+            res = supabase.table("transactions").insert(row).execute()
+        except Exception as exc:
+            if item.client_request_id and getattr(exc, "code", None) == "23505":
+                raise HTTPException(409, "등록 중이거나 이미 등록된 증빙입니다. 목록을 확인한 뒤 다시 시도하세요.") from None
+            raise
         return {"message": "장부 등록 완료", "data": res.data[0] if res.data else row}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"장부 등록 실패: {e}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=503, detail="장부 등록에 실패했습니다. DB 연결·스키마 설정을 확인하세요.") from None
 
 
 @app.get("/ledger/list", tags=["간편 장부"])

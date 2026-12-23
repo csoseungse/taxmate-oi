@@ -23,6 +23,7 @@ function clearMember() {
     memberToken = ''; activeMember = null;
     chatHistory = [];
     resetVat();
+    resetLedgerEvidence();
     document.getElementById('knowledgeStatus').textContent = '로그인 후 자료 현황을 확인할 수 있습니다.';
     sessionStorage.removeItem('taxmate_token');
     document.getElementById('memberStatus').textContent = '로그인하면 내 정보와 장부를 관리할 수 있습니다.';
@@ -96,7 +97,7 @@ async function saveMember(event) {
 }
 async function removeMember() {
     const id = document.getElementById('memberForm').elements.id.value;
-    if (!id || !confirm('회원과 해당 회원의 모든 장부·상담 기록을 삭제할까요? 되돌릴 수 없습니다.')) return;
+    if (!id || !confirm('회원과 해당 회원의 모든 장부·상담 기록·증빙 파일을 삭제할까요? 되돌릴 수 없습니다.')) return;
     const button = document.getElementById('deleteMemberButton'); button.disabled = true;
     try {
         await memberRequest(`/members/${encodeURIComponent(id)}`, 'DELETE');

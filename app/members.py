@@ -146,4 +146,7 @@ def delete_member(member_id: UUID, member=Depends(current_member)):
     target = get_member(member_id, member)
     if target["is_admin"]:
         raise HTTPException(409, "관리자 계정은 삭제할 수 없습니다.")
+    from app.evidence import purge_member_files
+
+    purge_member_files(str(member_id))
     supabase.table("users").delete().eq("id", str(member_id)).execute()

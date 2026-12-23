@@ -1,6 +1,7 @@
 from typing import Optional, Literal
 from datetime import date
-from pydantic import BaseModel, Field
+from uuid import UUID
+from pydantic import BaseModel, Field, model_validator
 
 
 # ==============================================================================
@@ -33,6 +34,19 @@ class LedgerCreateRequest(BaseModel):
     payment_method: str = Field("사업용카드", example="사업용카드")
     is_deductible: bool = Field(True, description="부가세 매입세액 공제 가능 여부")
     memo: Optional[str] = Field(None, example="직원 야근 식대")
+    supply_amount: Optional[int] = Field(None, ge=0, le=2_147_483_647)
+    vat_amount: Optional[int] = Field(None, ge=0, le=2_147_483_647)
+    client_request_id: Optional[UUID] = Field(None, description="자동등록·재시도 중복 방지 ID")
+
+    @model_validator(mode="after")
+    def validate_explicit_amounts(self):
+        if (self.supply_amount is None) != (self.vat_amount is None):
+            raise ValueError("공급가액과 부가세를 함께 입력하세요.")
+        if self.supply_amount is not None and self.supply_amount + self.vat_amount != self.total_amount:
+            raise ValueError("공급가액과 부가세의 합계가 총액과 일치해야 합니다.")
+        if self.total_amount > 2_147_483_647:
+            raise ValueError("거래 금액이 지원 범위를 초과합니다.")
+        return self
 
 class MemberProfile(BaseModel):
     email: str = Field(..., min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")

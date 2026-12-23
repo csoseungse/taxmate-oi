@@ -148,6 +148,14 @@
                         <input id="totalAmount" type="number" min="1" placeholder="예: 55000" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500" />
                     </div>
                     <div>
+                        <label for="supplyAmount" class="block text-xs font-medium text-slate-600 mb-1">증빙 공급가액 (선택)</label>
+                        <input id="supplyAmount" type="number" min="0" step="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" placeholder="증빙에 표시된 공급가액">
+                    </div>
+                    <div>
+                        <label for="vatAmount" class="block text-xs font-medium text-slate-600 mb-1">증빙 부가세 (선택)</label>
+                        <input id="vatAmount" type="number" min="0" step="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" placeholder="면세 등 세액이 없으면 0">
+                    </div>
+                    <div>
                         <label class="block text-xs font-medium text-slate-600 mb-1">거래처명</label>
                         <input id="vendorName" type="text" placeholder="예: OO식당" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500" />
                     </div>
@@ -159,6 +167,8 @@
                         <label class="block text-xs font-medium text-slate-600 mb-1">결제 수단</label>
                         <select id="paymentMethod" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-blue-500 bg-white">
                             <option value="사업용카드">사업용카드</option>
+                            <option value="카드">카드 (사업용 등록 미확인)</option>
+                            <option value="미확인">결제수단 미확인</option>
                             <option value="현금영수증">현금영수증</option>
                             <option value="세금계산서">세금계산서</option>
                             <option value="계좌이체">계좌이체</option>
@@ -174,6 +184,27 @@
                             <input id="isDeductible" type="checkbox" checked class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500" />
                             부가세 매입세액 공제 가능
                         </label>
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-3">
+                        <label for="ledgerEvidenceInput" class="block text-xs font-medium text-slate-600 mb-1">증빙자료 · 영수증 사진 / PDF (선택)</label>
+                        <input id="ledgerEvidenceInput" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onchange="resetReceiptAI(); renderSelectedEvidence()" class="block w-full text-sm border rounded-xl p-2" aria-describedby="ledgerEvidenceHelp">
+                        <p id="ledgerEvidenceHelp" class="text-xs text-slate-500 mt-1">JPG·PNG·WebP·PDF, 파일당 10MB·거래당 최대 10개. 저장된 거래의 ‘증빙 관리’에서도 추가할 수 있습니다.</p>
+                        <div class="flex flex-wrap gap-2 mt-3">
+                            <button id="receiptFillBtn" type="button" onclick="analyzeLedgerEvidence(false)" class="border rounded-lg px-3 py-2 text-sm">AI로 입력란 채우기</button>
+                            <button id="receiptAutoBtn" type="button" onclick="analyzeLedgerEvidence(true)" class="bg-blue-600 text-white rounded-lg px-3 py-2 text-sm">AI로 분석·자동등록</button>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-2">AI 분석 시 선택한 사진·PDF를 OpenAI로 전송하며 API 비용이 발생합니다. AI는 한 거래의 파일 1개·5MB까지 분석합니다. 선택한 매출/매입 구분으로 등록하며, 읽기 불확실·합계 불일치·여러 거래는 자동 등록하지 않습니다.</p>
+                        <p class="text-xs text-slate-500 mt-1">공급가액·세액을 직접 입력할 때는 두 값을 함께 입력하세요. 두 값을 모두 비운 수동 입력은 기존처럼 총액을 10% 과세 기준으로 나누므로 실제 증빙과 대조하세요.</p>
+                        <div id="ledgerAIStatus" role="status" class="mt-2 text-sm text-slate-700 whitespace-pre-line"></div>
+                        <div id="ledgerEvidenceSelection" class="text-xs text-slate-600 mt-2 break-words" aria-live="polite"></div>
+                    </div>
+                    <div id="ledgerEvidenceRetry" class="hidden sm:col-span-2 lg:col-span-3 border border-amber-200 rounded-xl p-3 text-sm bg-amber-50">
+                        <p id="ledgerEvidenceRetryText" role="status"></p>
+                        <div class="flex flex-wrap gap-2 mt-2">
+                            <button type="button" onclick="retryLedgerEvidence()" class="border rounded px-3 py-1">실패한 파일만 재시도</button>
+                            <button type="button" onclick="openPendingEvidence()" class="border rounded px-3 py-1">저장된 거래의 증빙 확인</button>
+                            <button type="button" onclick="dismissPendingEvidence()" class="border rounded px-3 py-1">나중에 첨부</button>
+                        </div>
                     </div>
                     <div class="sm:col-span-2 lg:col-span-3 flex justify-end">
                         <button type="submit" id="ledgerSubmitBtn" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
@@ -203,11 +234,12 @@
                                 <th class="py-2.5 px-3 text-right">총 금액</th>
                                 <th class="py-2.5 px-3 text-right">부가세</th>
                                 <th class="py-2.5 px-3 text-center">공제</th>
+                                <th class="py-2.5 px-3 text-center">증빙</th>
                             </tr>
                         </thead>
                         <tbody id="ledgerTableBody" class="divide-y divide-slate-100">
                             <tr>
-                                <td colspan="6" class="py-8 text-center text-slate-400">장부 내역을 불러오는 중...</td>
+                                <td colspan="7" class="py-8 text-center text-slate-400">장부 내역을 불러오는 중...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -373,6 +405,22 @@
             <div id="memberPagination" class="hidden flex gap-3"><button onclick="memberPage(-1)" class="border rounded p-2">이전</button><button onclick="memberPage(1)" class="border rounded p-2">다음</button></div>
         </section>
     </main>
+
+    <dialog id="ledgerEvidenceDialog" aria-labelledby="ledgerEvidenceTitle" class="w-11/12 max-w-2xl rounded-2xl border border-slate-200 p-0 shadow-xl backdrop:bg-slate-900/40">
+        <div class="p-5 space-y-4">
+            <div class="flex items-center justify-between gap-3"><h2 id="ledgerEvidenceTitle" class="font-bold text-lg">거래 증빙 관리</h2><button type="button" onclick="closeLedgerEvidence()" aria-label="증빙 관리 닫기" class="border rounded-lg px-3 py-1">닫기</button></div>
+            <p class="text-xs text-slate-500">이 거래의 회원만 파일을 열람·삭제할 수 있습니다. 첨부 자체가 세법상 적격증빙이나 세액 공제를 확정하지 않습니다.</p>
+            <form id="evidenceUploadForm" onsubmit="addLedgerEvidence(event)" class="space-y-2">
+                <label for="existingEvidenceInput" class="block text-sm font-medium">이 거래에 증빙 추가</label>
+                <input id="existingEvidenceInput" type="file" multiple required accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" class="block w-full border rounded-lg p-2 text-sm">
+                <p class="text-xs text-slate-500">파일당 10MB, 처리 중인 파일을 포함해 거래당 최대 10개입니다.</p>
+                <button class="bg-blue-600 text-white rounded-lg px-4 py-2 text-sm">선택한 증빙 업로드</button>
+            </form>
+            <p id="evidenceStatus" role="status" class="text-sm text-slate-600"></p>
+            <div id="evidenceFileList" class="space-y-2 max-h-72 overflow-y-auto" aria-live="polite"></div>
+            <img id="evidenceImagePreview" class="hidden max-h-96 max-w-full mx-auto rounded-lg border object-contain" alt="선택한 증빙 사진 미리보기">
+        </div>
+    </dialog>
 
     <!-- API 서버 주소 설정 모달 -->
     <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
@@ -566,7 +614,21 @@
         async function handleCreateLedger(e) {
             e.preventDefault();
             const btn = document.getElementById('ledgerSubmitBtn');
+            if (receiptAiBusy && !e.fromReceiptAI) { showToast('AI 분석이 끝난 후 등록해 주세요.', 'info'); return; }
+            if (!memberToken) { showToast('회원관리에서 먼저 로그인해 주세요.', 'info'); switchTab('members'); return; }
+            if (evidenceBusy) { showToast('파일 처리가 끝난 후 다시 시도해 주세요.', 'info'); return; }
+            if (pendingEvidenceUpload) { showToast('미완료 증빙을 먼저 재시도하거나 ‘나중에 첨부’를 선택해 주세요.', 'info'); return; }
+            let evidenceFiles;
+            try { evidenceFiles = selectedEvidenceFiles('ledgerEvidenceInput'); }
+            catch (err) { showToast(err.message, 'error'); return; }
+            const requestToken = memberToken;
+            const supplyValue = document.getElementById('supplyAmount').value;
+            const vatValue = document.getElementById('vatAmount').value;
+            if ((supplyValue === '') !== (vatValue === '') || ledgerAiState && (supplyValue === '' || vatValue === '')) {
+                showToast('증빙 공급가액과 부가세를 함께 확인·입력해 주세요.', 'error'); return;
+            }
             btn.disabled = true;
+            let ledgerSaved = false;
 
             const payload = {
                 tx_date: document.getElementById('txDate').value,
@@ -576,7 +638,9 @@
                 total_amount: Number(document.getElementById('totalAmount').value),
                 payment_method: document.getElementById('paymentMethod').value,
                 is_deductible: document.getElementById('isDeductible').checked,
-                memo: document.getElementById('memo').value.trim() || null
+                memo: document.getElementById('memo').value.trim() || null,
+                ...(supplyValue !== '' ? {supply_amount: Number(supplyValue), vat_amount: Number(vatValue)} : {}),
+                ...(ledgerAiState ? {client_request_id: ledgerAiState.client_request_id} : {})
             };
 
             try {
@@ -588,28 +652,45 @@
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.detail || '등록 실패');
 
-                showToast('장부에 성공적으로 등록되었습니다!', 'success');
+                if (requestToken !== memberToken) return;
+                ledgerSaved = true;
+                const transactionId = data.data?.id;
                 document.getElementById('vendorName').value = '';
                 document.getElementById('totalAmount').value = '';
                 document.getElementById('memo').value = '';
-                loadLedgerList();
+                document.getElementById('supplyAmount').value = '';
+                document.getElementById('vatAmount').value = '';
+                resetReceiptAI();
+                if (evidenceFiles.length && transactionId) {
+                    await uploadNewLedgerEvidence(transactionId, evidenceFiles);
+                } else if (evidenceFiles.length) {
+                    showToast('장부는 등록되었지만 거래번호를 확인하지 못했습니다. 목록에서 증빙을 첨부해 주세요.', 'error');
+                } else {
+                    showToast('장부에 등록되었습니다.', 'success');
+                }
+                if (requestToken !== memberToken) return;
+                document.getElementById('ledgerEvidenceInput').value = '';
+                renderSelectedEvidence();
             } catch (err) {
-                showToast(`등록 실패: ${err.message}`, 'error');
+                showToast(ledgerSaved ? `장부는 저장되었습니다. 증빙 상태를 확인해 주세요: ${err.message}` : `등록 실패: ${err.message}`, 'error');
             } finally {
                 btn.disabled = false;
+                if (ledgerSaved && requestToken === memberToken) loadLedgerList();
             }
         }
 
         async function loadLedgerList() {
             const tbody = document.getElementById('ledgerTableBody');
+            const requestToken = memberToken;
             try {
                 const res = await authFetch(`${API_BASE}/ledger/list?limit=50`);
                 const data = await res.json();
+                if (requestToken !== memberToken) return;
                 if (!res.ok) throw new Error(data.detail || '조회 실패');
 
                 const items = data.items || [];
                 if (items.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-400">등록된 장부 내역이 없습니다.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-400">등록된 장부 내역이 없습니다.</td></tr>';
                     return;
                 }
 
@@ -634,10 +715,12 @@
                         <td class="py-2.5 px-3 text-right font-semibold whitespace-nowrap">${formatWon(item.total_amount)}</td>
                         <td class="py-2.5 px-3 text-right text-slate-500 whitespace-nowrap">${formatWon(item.vat_amount)}</td>
                         <td class="py-2.5 px-3 text-center whitespace-nowrap">${deductBadge}</td>
+                        <td class="py-2.5 px-3 text-center whitespace-nowrap evidence-cell"></td>
                     </tr>`;
                 }).join('');
+                addLedgerEvidenceButtons(items);
             } catch (err) {
-                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-rose-500">불러오기 실패: ${escapeHtml(err.message)}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-rose-500">불러오기 실패: ${escapeHtml(err.message)}</td></tr>`;
             }
         }
 
@@ -665,5 +748,7 @@
     <script src="/assets/members.js"></script>
     <script src="/assets/rag.js"></script>
     <script src="/assets/vat.js"></script>
+    <script src="/assets/evidence.js"></script>
+    <script src="/assets/receipt-ai.js"></script>
 </body>
 </html>
