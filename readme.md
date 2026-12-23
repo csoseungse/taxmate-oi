@@ -19,7 +19,7 @@
 
 ---
 
-## 📁 권장 프로젝트 폴더 구조
+## 📁 프로젝트 폴더 구조
 
 ```text
 taxmate-ai/
@@ -118,8 +118,7 @@ erDiagram
   python -m venv venv
   # Windows
   venv\Scripts\activate
-  # macOS / Linux
-  source venv/bin/activate
+ 
   ```
 - [ ] 필수 패키지 설치 및 `requirements.txt` 생성
   ```bash
