@@ -25,3 +25,24 @@ class LedgerCreateRequest(BaseModel):
     payment_method: str = Field("사업용카드", example="사업용카드")
     is_deductible: bool = Field(True, description="부가세 매입세액 공제 가능 여부")
     memo: Optional[str] = Field(None, example="직원 야근 식대")
+
+class MemberProfile(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    business_name: str = Field(..., min_length=1, max_length=100, pattern=r".*\S.*")
+    business_number: Optional[str] = Field(None, max_length=30)
+    tax_type: Literal["간이과세자", "일반과세자", "면세사업자"] = "간이과세자"
+    industry_category: Optional[str] = Field(None, max_length=100)
+
+
+class MemberCreate(MemberProfile):
+    username: str = Field(..., min_length=4, max_length=32, pattern=r"^[a-z0-9_]+$")
+    password: str = Field(..., min_length=10, max_length=128, repr=False)
+
+
+class MemberUpdate(MemberProfile):
+    password: Optional[str] = Field(None, min_length=10, max_length=128, repr=False)
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=4, max_length=32, pattern=r"^[a-z0-9_]+$")
+    password: str = Field(..., min_length=1, max_length=128, repr=False)

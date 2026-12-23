@@ -1,10 +1,11 @@
 from typing import Optional, Literal
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
+from app.members import router as members_router, current_member
 from app.db import supabase
 from app.models import TaxAskRequest, LedgerCreateRequest
 from app.rag import ask_tax_rag
@@ -26,6 +27,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(members_router)
+
 FRONTEND_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
 app.mount("/assets", StaticFiles(directory=FRONTEND_INDEX.parent / "assets"), name="assets")
 
@@ -45,12 +48,12 @@ def health_check():
 
 
 @app.post("/tax/ask", tags=["AI 세무 상담"])
-def ask_tax_ai(req: TaxAskRequest):
+def ask_tax_ai(req: TaxAskRequest, member=Depends(current_member)):
     """app/rag.py의 RAG 파이프라인을 호출하여 근거 기반 AI 세무 상담 답변을 반환합니다."""
     try:
         return ask_tax_rag(
             question=req.question,
-            user_id=req.user_id,
+            user_id=member["id"],
             top_k=req.top_k,
         )
     except Exception as e:
@@ -58,7 +61,7 @@ def ask_tax_ai(req: TaxAskRequest):
 
 
 @app.post("/ledger/create", tags=["간편 장부"])
-def create_ledger(item: LedgerCreateRequest):
+def create_ledger(item: LedgerCreateRequest, member=Depends(current_member)):
     """매출 또는 매입 내역을 간편 장부(transactions)에 등록합니다."""
     try:
         supply_amount = round(item.total_amount / 1.1)
@@ -76,8 +79,7 @@ def create_ledger(item: LedgerCreateRequest):
             "is_deductible": item.is_deductible if item.tx_type == "매입" else False,
             "memo": item.memo,
         }
-        if item.user_id:
-            row["user_id"] = item.user_id
+        row["user_id"] = member["id"]
 
         res = supabase.table("transactions").insert(row).execute()
         return {"message": "장부 등록 완료", "data": res.data[0] if res.data else row}
@@ -86,12 +88,11 @@ def create_ledger(item: LedgerCreateRequest):
 
 
 @app.get("/ledger/list", tags=["간편 장부"])
-def list_ledger(user_id: Optional[str] = None, limit: int = 50):
+def list_ledger(user_id: Optional[str] = None, limit: int = 50, member=Depends(current_member)):
     """등록된 매출·매입 장부 목록을 최신순으로 조회합니다."""
     try:
         query = supabase.table("transactions").select("*").order("tx_date", desc=True).limit(limit)
-        if user_id:
-            query = query.eq("user_id", user_id)
+        query = query.eq("user_id", member["id"])
         res = query.execute()
         return {"count": len(res.data or []), "items": res.data or []}
     except Exception as e:
@@ -102,12 +103,12 @@ def list_ledger(user_id: Optional[str] = None, limit: int = 50):
 def estimate_vat(
     tax_type: Literal["간이과세자", "일반과세자"] = "일반과세자",
     user_id: Optional[str] = None,
+    member=Depends(current_member),
 ):
     """저장된 매출·매입 장부 데이터를 바탕으로 예상 부가가치세를 계산합니다."""
     try:
         query = supabase.table("transactions").select("*")
-        if user_id:
-            query = query.eq("user_id", user_id)
+        query = query.eq("user_id", member["id"])
         rows = query.execute().data or []
 
         total_sales = sum(r["total_amount"] for r in rows if r["tx_type"] == "매출")

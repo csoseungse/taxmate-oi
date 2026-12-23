@@ -194,3 +194,18 @@ erDiagram
 
 ## git hub 주소
 - https://github.com/csoseungse/taxmate-oi.git
+
+## 회원관리 (ID / PW)
+
+1. 기존 DB는 `sql/members.sql`을 Supabase SQL Editor에서 검토 후 적용합니다. 신규 DB는 `sql/schema.sql`을 적용합니다. 앱에서 스키마를 자동 변경하지 않습니다.
+2. 화면의 **회원관리**에서 가입한 뒤 아이디/비밀번호로 로그인합니다. 아이디는 영문 소문자·숫자·밑줄 4~32자, 비밀번호는 10~128자입니다.
+3. 관리자로 사용할 계정에만 SQL Editor에서 `update public.users set is_admin = true where username = '선택한_아이디';`를 실행합니다. 공개 가입으로 관리자 권한을 얻을 수 없습니다.
+4. 일반 회원은 본인 조회·수정·탈퇴, 관리자는 회원 등록·목록(20명 단위)·조회·수정·삭제를 할 수 있습니다. 관리자 계정 삭제는 차단합니다.
+
+비밀번호는 salt를 사용하는 scrypt 해시로 저장합니다. 로그인 토큰은 서버에 SHA-256 해시로 저장하고 브라우저 sessionStorage에 보관하며 8시간 후 만료됩니다. 로그아웃과 비밀번호 변경 시 세션을 폐기합니다. 운영 환경에서는 HTTPS와 로그인/가입 엔드포인트의 프록시 요청 제한을 설정하세요. 만료된 `member_sessions` 행은 운영 정책에 따라 정리할 수 있습니다.
+
+상담·장부·예상 세액 API는 이제 Bearer 로그인이 필요합니다. 기존 경로와 필드는 유지되지만 전달한 `user_id` 대신 인증된 회원 ID를 사용합니다. 과거 회원의 로그인 정보는 자동 생성하지 않으며 기존 UUID와 데이터는 유지됩니다. 기존 `user_id`가 없는 장부는 회원에게 자동 배정되지 않습니다. 기존 회원에 로그인 정보를 설정하는 별도 이관 작업이 필요합니다.
+
+`GET /auth/me`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET/POST /members`, `GET/PUT/DELETE /members/{id}`를 제공합니다. 수정은 프로필 전체 필드와 선택적 비밀번호를 받습니다. 회원 삭제는 기존 FK 설정에 따라 장부·상담·세션도 삭제합니다. RLS와 권한 회수로 익명 DB 직접 접근을 차단하고 서버 service_role 클라이언트를 사용합니다.
+
+외부 DB/AI 호출 없이 검증: `.venv/Scripts/python.exe -m unittest discover -s tests -v`
