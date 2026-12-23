@@ -63,8 +63,8 @@ function vatPeriodPayload() {
     if (!form.reportValidity()) throw new Error('과세기간을 입력해 주세요.');
     return {period_start: document.getElementById('vatStart').value, period_end: document.getElementById('vatEnd').value};
 }
-function renderVatReport(report) {
-    const target = document.getElementById('vatReport'); target.replaceChildren();
+function renderVatReport(report, targetId = 'vatReport') {
+    const target = document.getElementById(targetId); target.replaceChildren();
     const heading = document.createElement('h3'); heading.className = 'font-bold text-base';
     heading.textContent = `${report.business.business_name} · ${report.period_start} ~ ${report.period_end}`;
     const profile = document.createElement('p'); profile.className = 'text-xs text-slate-500 mt-1';
@@ -97,6 +97,8 @@ function renderVatFiling(filing) {
     document.getElementById('vatFilingState').textContent += filing.confirmed_at
         ? ` · 검토 확정액 ${formatWon(filing.final_tax_amount)} · 회원 수수료 결제 후 다운로드`
         : ' · 신고 자료 검토·세액 확정 대기';
+    const revisionRequest = [...(filing.events || [])].reverse().find(event => event.kind === 'revision_requested');
+    if (revisionRequest && filing.status === 'draft') document.getElementById('vatFilingState').textContent += ` · 관리자 보완 요청: ${revisionRequest.note}`;
     const draft = filing.status === 'draft'; const ready = filing.status === 'ready';
     document.getElementById('vatChecks').classList.toggle('hidden', !draft);
     document.getElementById('vatHometaxStep').classList.toggle('hidden', !ready);
@@ -183,7 +185,7 @@ function showVatPayment(checkout) {
     const details = document.createElement('p'); details.className = 'my-4 text-sm whitespace-pre-line break-all';
     details.textContent = `신고 검토 확정액: ${formatWon(checkout.final_tax_amount)}\n회원 결제 금액: ${formatWon(checkout.order.amount)}\n주문번호: ${checkout.order.order_number}\n문서 버전: ${checkout.order.document_revision}\nPG 미연결 · 결제 대기`;
     const notice = document.createElement('p'); notice.className = 'text-sm mb-4';
-    notice.textContent = '회원이 수수료를 결제한 뒤 다운로드할 수 있습니다. 현재 PG 연결 전이므로 실제 결제와 다운로드는 진행되지 않습니다.';
+    notice.textContent = `${checkout.fee_notice || ''} 회원이 수수료를 결제한 뒤 다운로드할 수 있습니다. 현재 PG 연결 전이므로 실제 결제와 다운로드는 진행되지 않습니다.`;
     const pay = document.createElement('button'); pay.type = 'button'; pay.disabled = true;
     pay.className = 'border rounded p-2 mr-3'; pay.textContent = 'PG 연결 후 회원 결제 가능';
     const close = document.createElement('button'); close.type = 'button';

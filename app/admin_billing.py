@@ -13,6 +13,12 @@ from app import vat
 admin_router = APIRouter(prefix='/admin', tags=['관리자'], dependencies=[Depends(vat.private_response)])
 payment_router = APIRouter(prefix='/vat', tags=['서류 수수료'], dependencies=[Depends(vat.private_response)])
 FEE_ID = 'vat_document_download'
+FEE_POLICY_VERSION = 2
+FEE_TIERS = (
+    {'label': '확정 부가세 100만 원 이하', 'upper_tax_amount': 1_000_000, 'fee_amount': 5_000},
+    {'label': '확정 부가세 100만 원 초과 ~ 200만 원 이하', 'upper_tax_amount': 2_000_000, 'fee_amount': 10_000},
+    {'label': '확정 부가세 200만 원 초과', 'upper_tax_amount': None, 'fee_amount': 30_000},
+)
 ORDER_FIELDS = 'id,order_number,user_id,filing_id,document_revision,amount,currency,fee_settings_version,status,created_at'
 
 
@@ -30,6 +36,12 @@ class FinalizeTax(BaseModel):
     review_completed: Literal[True]
 
 
+class RevisionRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    version: int = Field(ge=1)
+    note: str = Field(min_length=1, max_length=2000, pattern=r'.*\S.*')
+
+
 def execute(query):
     try:
         return query.execute()
@@ -42,6 +54,15 @@ def fee_settings():
     if not rows:
         raise HTTPException(503, '서류 수수료 설정을 찾을 수 없습니다. 관리자·결제 SQL을 적용해 주세요.')
     return rows[0]
+
+
+def document_fee(final_tax_amount):
+    """확정 납부세액으로 계산하며, 무납부·환급은 첫 구간을 적용합니다."""
+    if type(final_tax_amount) is not int:
+        raise HTTPException(409, '확정 부가세액을 확인할 수 없습니다. 신고 자료를 다시 검토해 주세요.')
+    for tier in FEE_TIERS:
+        if tier['upper_tax_amount'] is None or final_tax_amount <= tier['upper_tax_amount']:
+            return tier['fee_amount']
 
 
 def review_filing(filing_id):
@@ -91,18 +112,15 @@ def public_order(order):
 
 @admin_router.get('/settings/document-fee')
 def get_fee(member=Depends(admin_member)):
-    return {**fee_settings(), 'pg_connected': False}
+    return {'id': FEE_ID, 'version': FEE_POLICY_VERSION, 'pricing_mode': 'vat_tiers',
+            'fee_amount': None, 'fee_tiers': FEE_TIERS, 'currency': 'KRW',
+            'refund_policy': '확정 세액이 0원이거나 환급(음수)이면 5,000원을 적용합니다.',
+            'pg_connected': False}
 
 
 @admin_router.put('/settings/document-fee')
 def set_fee(request: FeeUpdate, member=Depends(admin_member)):
-    rows = execute(supabase.table('service_fee_settings').update({
-        'fee_amount': request.fee_amount, 'version': request.version + 1,
-        'updated_by': member['id'], 'updated_at': datetime.now(timezone.utc).isoformat(),
-    }).eq('id', FEE_ID).eq('version', request.version)).data or []
-    if not rows:
-        raise HTTPException(409, '수수료 설정이 변경되었습니다. 다시 불러와 주세요.')
-    return {**rows[0], 'pg_connected': False}
+    raise HTTPException(409, '확정 부가세액에 따른 구간별 요금을 적용 중입니다. 단일 수수료 설정은 사용하지 않습니다.')
 
 
 @admin_router.get('/vat/filings')
@@ -146,20 +164,62 @@ def payment_list(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge
     return {'items': [public_order(row) for row in rows], 'pg_connected': False}
 
 
+@admin_router.post('/vat/filings/{filing_id}/request-revision')
+def request_revision(filing_id: UUID, request: RevisionRequest, member=Depends(admin_member)):
+    filing = review_filing(filing_id)
+    if filing['status'] != 'ready':
+        raise HTTPException(409, '접수정보 등록 후에는 보완 요청으로 작성 상태를 되돌릴 수 없습니다.')
+    if request.version != filing['version']:
+        raise HTTPException(409, '자료가 변경되었습니다. 최신 자료를 다시 확인하세요.')
+    prevent_paid_revision_change(filing)
+    now = datetime.now(timezone.utc).isoformat()
+    events = (filing.get('events') or []) + [{'status': 'draft', 'kind': 'revision_requested',
+                                            'at': now, 'actor': member['id'], 'note': request.note.strip()}]
+    rows = execute(supabase.table('vat_filings').update({
+        'status': 'draft', 'checks': {}, 'version': request.version + 1,
+        'document_revision': revision(filing) + 1, 'final_tax_amount': None,
+        'confirmed_at': None, 'confirmed_by': None, 'confirmation_note': None,
+        'updated_at': now, 'events': events,
+    }).eq('id', str(filing_id)).eq('version', request.version).eq('status', filing['status'])).data or []
+    if not rows:
+        raise HTTPException(409, '다른 화면에서 자료가 변경되었습니다. 다시 불러와 주세요.')
+    return rows[0]
+
+
+@admin_router.get('/vat/filings/{filing_id}/downloads')
+def download_history(filing_id: UUID, member=Depends(admin_member)):
+    # 보완 요청으로 작성 중인 신고도 이전 다운로드 기록은 조회할 수 있습니다.
+    rows = execute(supabase.table('vat_filings').select('id').eq('id', str(filing_id))).data or []
+    if not rows:
+        raise HTTPException(404, '신고 내역을 찾을 수 없습니다.')
+    rows = execute(supabase.table('document_download_events')
+                   .select('id,filing_id,user_id,document_revision,format,created_at')
+                   .eq('filing_id', str(filing_id)).order('created_at', desc=True).range(0, 99)).data or []
+    return {'items': rows}
+
+
+def record_download(filing, format):
+    rows = execute(supabase.table('document_download_events').insert({
+        'filing_id': filing['id'], 'user_id': filing['user_id'],
+        'document_revision': revision(filing), 'format': format,
+    })).data or []
+    if not rows:
+        raise HTTPException(503, '다운로드 이력을 저장하지 못했습니다. 잠시 후 다시 시도하세요.')
+
+
 @payment_router.post('/filings/{filing_id}/checkout')
 def checkout(filing_id: UUID, member=Depends(current_member)):
     filing = vat.owned_filing(filing_id, member)
     if not confirmed(filing):
         raise HTTPException(409, '신고 자료 검토와 세액 확정 후 회원이 수수료 결제를 진행할 수 있습니다.')
     order = current_order(filing)
+    reused_order = order is not None
     if not order:
-        settings = fee_settings()
-        if settings.get('fee_amount') is None:
-            raise HTTPException(409, '수수료가 아직 설정되지 않았습니다. 관리자에게 문의해 주세요.')
+        amount = document_fee(filing['final_tax_amount'])
         order_id = uuid4()
         order = {'id': str(order_id), 'order_number': 'VAT-' + order_id.hex[:20].upper(),
                  'user_id': member['id'], 'filing_id': filing['id'], 'document_revision': revision(filing),
-                 'amount': settings['fee_amount'], 'currency': 'KRW', 'fee_settings_version': settings['version'], 'status': 'pending'}
+                 'amount': amount, 'currency': 'KRW', 'fee_settings_version': FEE_POLICY_VERSION, 'status': 'pending'}
         try:
             saved = supabase.table('document_payment_orders').insert(order).execute().data or []
             if not saved:
@@ -168,11 +228,14 @@ def checkout(filing_id: UUID, member=Depends(current_member)):
         except Exception as exc:
             if getattr(exc, 'code', None) == '23505':
                 order = current_order(filing)
+                reused_order = True
                 if not order:
                     raise HTTPException(409, '다른 화면에서 결제 안내를 준비 중입니다. 다시 시도하세요.') from None
             else:
                 raise HTTPException(503, '결제 대기 주문을 만들지 못했습니다. 잠시 후 다시 시도하세요.') from None
     return {'order': public_order(order), 'final_tax_amount': filing['final_tax_amount'],
+            'fee_notice': ('기존 주문의 수수료 금액을 유지합니다.' if reused_order else
+                           '확정 부가세액 100만 원 이하 5,000원, 200만 원 이하 10,000원, 200만 원 초과 30,000원입니다. 0원·환급은 5,000원입니다.'),
             'pg_connected': False, 'can_download': verified_paid(order),
             'message': 'PG 미연결 상태입니다. 현재는 결제 대기 주문만 생성되며 실제 청구·승인·다운로드는 진행되지 않습니다.'}
 

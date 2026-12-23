@@ -379,3 +379,17 @@ revoke all on public.service_fee_settings from anon, authenticated;
 revoke all on public.document_payment_orders from anon, authenticated;
 grant select, update on public.service_fee_settings to service_role;
 grant select, insert, update on public.document_payment_orders to service_role;
+
+-- 파일 응답 이력이며 클라이언트의 실제 저장 완료를 보장하지 않습니다.
+create table if not exists public.document_download_events (
+    id uuid primary key default gen_random_uuid(),
+    filing_id uuid not null references public.vat_filings(id) on delete cascade,
+    user_id uuid not null references public.users(id) on delete cascade,
+    document_revision integer not null check (document_revision >= 1),
+    format text not null check (format in ('csv', 'json', 'html')),
+    created_at timestamptz not null default now()
+);
+create index if not exists document_download_events_filing on public.document_download_events(filing_id, created_at desc);
+alter table public.document_download_events enable row level security;
+revoke all on public.document_download_events from anon, authenticated;
+grant select, insert on public.document_download_events to service_role;

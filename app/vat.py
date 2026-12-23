@@ -261,11 +261,12 @@ def csv_text(value):
 @router.get("/filings/{filing_id}/export")
 def export_filing(filing_id: UUID, format: Literal["csv", "json", "html"] = "csv", member=Depends(current_member)):
     filing = owned_filing(filing_id, member)
-    from app.admin_billing import require_paid_download
+    from app.admin_billing import require_paid_download, record_download
     require_paid_download(filing)
     headers = {"Cache-Control": "no-store", "Content-Disposition": f'attachment; filename="vat-review-{filing_id}.{format}"'}
     review = {key: filing.get(key) for key in ('final_tax_amount', 'confirmed_at', 'confirmation_note', 'document_revision')}
     if format == "json":
+        record_download(filing, format)
         return Response(json.dumps({**filing["snapshot"], "admin_review": review}, ensure_ascii=False), media_type="application/json", headers=headers)
     if format == "html":
         report = filing['snapshot']
@@ -281,6 +282,7 @@ def export_filing(filing_id: UUID, format: Literal["csv", "json", "html"] = "csv
 <p>{text(NOTICE)}\n본 자료는 홈택스 직접 입력을 위한 참고자료이며 국세청 접수·납부 완료를 의미하지 않습니다.</p>
 <table><thead><tr><th>거래일</th><th>구분</th><th>거래처</th><th>공급가액</th><th>세액</th><th>총액</th></tr></thead><tbody>{rows}</tbody></table></html>'''
         headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        record_download(filing, format)
         return Response(html, media_type='text/html', headers=headers)
     stream = io.StringIO()
     writer = csv.writer(stream)
@@ -295,4 +297,5 @@ def export_filing(filing_id: UUID, format: Literal["csv", "json", "html"] = "csv
         writer.writerow([csv_text(row.get("tx_date")), csv_text(row.get("tx_type")), csv_text(row.get("vendor_name")),
                          csv_text(row.get("category")), row.get("supply_amount"), row.get("vat_amount"), row.get("total_amount"),
                          csv_text(row.get("payment_method")), "표시됨" if row.get("is_deductible") else "표시 안 됨", csv_text(row.get("memo"))])
+    record_download(filing, format)
     return Response(stream.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8", headers=headers)

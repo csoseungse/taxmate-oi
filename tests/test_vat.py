@@ -28,7 +28,7 @@ def transaction(id=1, **values):
 
 class MemoryDB:
     def __init__(self, transactions=None):
-        self.tables = dict(transactions=transactions or [], vat_filings=[], document_payment_orders=[],
+        self.tables = dict(transactions=transactions or [], vat_filings=[], document_payment_orders=[], document_download_events=[],
                            service_fee_settings=[dict(id=admin_billing.FEE_ID, fee_amount=5000, currency='KRW', version=1)])
         self.ranges = []
 
@@ -46,6 +46,10 @@ class MemoryQuery:
 
     def eq(self, field, value):
         self.filters.append(lambda row, f=field, v=value: row.get(f) == v)
+        return self
+
+    def in_(self, field, values):
+        self.filters.append(lambda row: row.get(field) in values)
         return self
 
     def gte(self, field, value):

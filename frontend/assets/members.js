@@ -10,17 +10,21 @@ async function authFetch(url, options = {}) {
     return response;
 }
 async function memberRequest(path, method = 'GET', payload) {
-    const res = await authFetch(`${API_BASE}${path}`, {
+    const token = memberToken, base = API_BASE;
+    const res = await authFetch(`${base}${path}`, {
         method, headers: {'Content-Type': 'application/json'},
         ...(payload ? {body: JSON.stringify(payload)} : {})
     });
+    if (token !== memberToken || base !== API_BASE) throw new Error('로그인 또는 서버 설정이 변경되었습니다. 다시 시도해 주세요.');
     if (res.status === 204) return null;
     const data = await res.json();
+    if (token !== memberToken || base !== API_BASE) throw new Error('로그인 또는 서버 설정이 변경되었습니다. 다시 시도해 주세요.');
     if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '입력값 또는 서버 설정을 확인해 주세요.');
     return data;
 }
 function clearMember() {
     memberToken = ''; activeMember = null;
+    syncAdminAccess();
     chatHistory = [];
     resetVat();
     resetLedgerEvidence();
@@ -40,6 +44,7 @@ async function restoreMember() {
     if (!memberToken) { resetMemberForm(); return; }
     try {
         activeMember = await memberRequest('/auth/me');
+        syncAdminAccess();
         document.getElementById('memberStatus').textContent = `${activeMember.username} · ${activeMember.business_name} (${activeMember.is_admin ? '관리자' : '회원'})`;
         document.getElementById('loginForm').classList.add('hidden');
         document.getElementById('logoutButton').classList.remove('hidden');

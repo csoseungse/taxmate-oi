@@ -38,6 +38,7 @@
                 </button>
                 <button type="button" class="tab-btn" data-tab="vat" onclick="switchTab('vat')"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i> 부가세 신고</button>
                 <button type="button" class="tab-btn" data-tab="members" onclick="switchTab('members')"><i class="fa-solid fa-users"></i> 회원관리</button>
+                <button id="adminNav" type="button" class="tab-btn hidden" data-tab="admin" onclick="switchTab('admin')">관리자</button>
                 <button type="button" class="tab-btn" data-tab="estimate" onclick="switchTab('estimate')">
                     <i class="fa-solid fa-chart-pie" aria-hidden="true"></i> 예상 세액 계산
                 </button>
@@ -325,7 +326,7 @@
                     <button id="vatRefresh" type="button" onclick="changeVat('refresh')" class="border rounded-lg px-3 py-2 text-sm">최신 장부로 갱신·재검토</button>
                     <button id="vatCancel" type="button" onclick="cancelVatDraft()" class="border text-rose-600 rounded-lg px-3 py-2 text-sm">앱 준비 내역 취소</button>
                 </div>
-                <p class="text-xs text-slate-500">신고 자료 검토·세액 확정 후 회원이 수수료를 결제해야 다운로드할 수 있습니다. PG 연결 전에는 결제 대기로 처리됩니다. 현재 다운로드 파일은 검토자료이며 홈택스 전자신고 업로드 파일이 아닙니다. 갱신하면 확인 항목을 다시 검토해야 합니다. 앱 준비 취소는 홈택스 신고를 취소하지 않습니다.</p>
+                <p class="text-xs text-slate-500">신고 자료 검토·세액 확정 후 회원이 수수료를 결제해야 다운로드할 수 있습니다. 확정 부가세액 100만 원 이하 5,000원, 100만 원 초과~200만 원 이하 10,000원, 200만 원 초과 30,000원입니다. 0원·환급은 5,000원이며 기존 주문 금액은 유지됩니다. PG 연결 전에는 결제 대기로 처리됩니다. 현재 다운로드 파일은 검토자료이며 홈택스 전자신고 업로드 파일이 아닙니다. 갱신하면 확인 항목을 다시 검토해야 합니다. 앱 준비 취소는 홈택스 신고를 취소하지 않습니다.</p>
                 <form id="vatChecks" onsubmit="confirmVatReady(event)" class="space-y-3 text-sm">
                     <h4 class="font-semibold">신고 전 자료 확인</h4>
                     <label class="block"><input name="business_details_checked" type="checkbox" required> 사업자번호·과세유형·과세기간을 확인했습니다.</label>
@@ -381,6 +382,7 @@
                     <button class="bg-blue-600 text-white rounded px-4 py-2">로그인</button>
                 </form>
                 <button id="logoutButton" class="hidden border rounded px-4 py-2" onclick="memberLogout()">로그아웃</button>
+                <button id="adminShortcut" type="button" class="hidden border rounded px-4 py-2" onclick="switchTab('admin')">관리자 화면에서 회원·신고 관리</button>
             </div>
             <form id="memberForm" onsubmit="saveMember(event)" class="bg-white rounded-2xl border p-6 space-y-4">
                 <h3 id="memberFormTitle" class="font-bold">회원가입</h3>
@@ -403,6 +405,48 @@
             </form>
             <div id="memberList" class="space-y-3" aria-live="polite"></div>
             <div id="memberPagination" class="hidden flex gap-3"><button onclick="memberPage(-1)" class="border rounded p-2">이전</button><button onclick="memberPage(1)" class="border rounded p-2">다음</button></div>
+        </section>
+        <section id="tab-admin" class="tab-panel hidden space-y-6" aria-label="관리자">
+            <div class="surface p-5 space-y-3">
+                <h2 class="text-xl font-bold">관리자 운영 화면</h2>
+                <p class="text-sm">신고 자료 검토와 세액 확정은 관리자가, 수수료 결제는 회원이 진행합니다.</p>
+                <button type="button" onclick="loadAdmin()" class="border rounded p-2">전체 새로고침</button>
+            </div>
+            <div class="surface p-5 space-y-3">
+                <h3 class="font-bold">다운로드 수수료</h3>
+                <p id="adminFeeStatus" role="status" class="text-sm"></p>
+                <table class="w-full text-sm"><caption class="text-left mb-2">확정 부가세액에 따른 회원 다운로드 수수료</caption><thead><tr><th scope="col" class="border p-2 text-left">확정 부가세액</th><th scope="col" class="border p-2 text-left">수수료</th></tr></thead><tbody id="adminFeeTiers"></tbody></table>
+                <p class="text-xs text-slate-500">새 주문부터 구간별 요금이 적용되며 기존 주문 금액은 유지됩니다. PG 연결 전에는 실제 결제가 진행되지 않습니다.</p>
+            </div>
+            <div class="surface p-5 space-y-3">
+                <h3 class="font-bold">신고 검토 · 파일 관리</h3>
+                <div id="adminFilingList" class="space-y-2" aria-live="polite"></div>
+                <div class="flex gap-3"><button id="adminFilingsPrev" type="button" onclick="adminPage('filings', -1)" class="border rounded p-2">이전</button><button id="adminFilingsNext" type="button" onclick="adminPage('filings', 1)" class="border rounded p-2">다음</button></div>
+            </div>
+            <div id="adminReview" class="hidden surface p-5 space-y-4">
+                <h3 class="font-bold">선택한 신고 자료</h3><div id="adminReport"></div>
+                <div id="adminTransactions" class="space-y-2"></div>
+                <button id="adminMoreTransactions" type="button" onclick="moreAdminTransactions()" class="border rounded p-2">거래 더 보기</button>
+                <form id="adminFinalizeForm" onsubmit="finalizeAdminTax(event)" class="space-y-3">
+                    <label class="block">검토 확정 납부(환급)세액 · 원<input name="final_tax_amount" type="number" required min="-999999999999" max="999999999999" step="1" class="block w-full border rounded p-2" placeholder="환급액은 음수, 검토 후 직접 입력"></label>
+                    <label class="block">검토 메모<textarea name="confirmation_note" required maxlength="2000" class="block w-full border rounded p-2"></textarea></label>
+                    <label class="block"><input name="review_completed" type="checkbox" required> 증빙·누락 거래·공제 등 신고 자료를 검토했습니다.</label>
+                    <button class="bg-blue-600 text-white rounded px-4 py-2">검토 완료 · 세액 확정</button>
+                </form>
+                <form id="adminRevisionForm" onsubmit="requestAdminRevision(event)" class="space-y-3">
+                    <label class="block">회원에게 요청할 보완 내용<textarea name="note" required maxlength="2000" class="block w-full border rounded p-2"></textarea></label>
+                    <button class="border rounded p-2">보완 요청 · 작성 중으로 변경</button>
+                </form>
+                <p id="adminFileStatus" role="status" class="text-sm"></p>
+                <div id="adminDownloadHistory" class="text-sm space-y-2" aria-live="polite"></div>
+            </div>
+            <div class="surface p-5 space-y-3">
+                <h3 class="font-bold">회원 결제 내역</h3>
+                <p class="text-xs text-slate-500">PG 미연결 · 결제 대기·완료·취소·환불 상태 조회. 실제 결제·환불 처리는 PG 연동 후 제공됩니다.</p>
+                <div id="adminPaymentList" class="space-y-2" aria-live="polite"></div>
+                <div class="flex gap-3"><button id="adminPaymentsPrev" type="button" onclick="adminPage('payments', -1)" class="border rounded p-2">이전</button><button id="adminPaymentsNext" type="button" onclick="adminPage('payments', 1)" class="border rounded p-2">다음</button></div>
+            </div>
+            <div id="adminMemberTools" class="space-y-4"><h3 class="font-bold">회원 조회 · 등록 · 수정 · 삭제</h3></div>
         </section>
     </main>
 
@@ -511,6 +555,7 @@
 
         // 탭 전환
         function switchTab(tabName) {
+            if (tabName === 'admin' && !activeMember?.is_admin) { showToast('관리자 로그인이 필요합니다.', 'info'); return; }
             document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
             document.getElementById(`tab-${tabName}`).classList.remove('hidden');
 
@@ -524,6 +569,7 @@
 
             if (tabName === 'vat') { initVatPeriod(); loadVatFilings(); }
             if (tabName === 'members') loadMembers();
+            if (tabName === 'admin') loadAdmin();
             if (tabName === 'ledger') loadLedgerList();
             if (tabName === 'estimate') loadEstimate();
         }
@@ -748,6 +794,7 @@
     <script src="/assets/members.js"></script>
     <script src="/assets/rag.js"></script>
     <script src="/assets/vat.js"></script>
+    <script src="/assets/admin.js"></script>
     <script src="/assets/evidence.js"></script>
     <script src="/assets/receipt-ai.js"></script>
 </body>

@@ -23,6 +23,9 @@ body {
 .tab-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 9px; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .tab-btn:hover { background: #f0f4ec; color: var(--forest); }
 .tab-btn[aria-current="page"] { background: #e7eee2; color: var(--forest); }
+.tab-btn.hidden, .tab-panel.hidden { display: none; }
+#tab-admin { min-width: 0; }
+#tab-admin .break-words { overflow-wrap: anywhere; }
 .header-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 12px; white-space: nowrap; }
 .settings-button { width: 35px; height: 35px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); }
 .settings-button:hover { background: #e7eee2; }
