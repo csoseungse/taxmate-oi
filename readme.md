@@ -42,6 +42,73 @@ taxmate-ai/
 
 ---
 
+## 🗄️ 데이터베이스 테이블 구조
+
+`sql/schema.sql`에 정의된 Supabase 테이블과 관계입니다.
+
+```mermaid
+erDiagram
+    users {
+        uuid id PK
+        text email UK
+        text business_name
+        text business_number
+        text tax_type
+        text industry_category
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    transactions {
+        bigint id PK
+        uuid user_id FK
+        date tx_date
+        text tx_type
+        text vendor_name
+        text category
+        integer supply_amount
+        integer vat_amount
+        integer total_amount
+        text payment_method
+        boolean is_deductible
+        text memo
+        timestamptz created_at
+    }
+
+    tax_knowledge_vectors {
+        bigint id PK
+        text category
+        text law_ref
+        text title
+        text content
+        vector_768 embedding
+        timestamptz created_at
+    }
+
+    chat_logs {
+        bigint id PK
+        uuid user_id FK
+        text question
+        text answer
+        jsonb references_used
+        timestamptz created_at
+    }
+
+    users ||--o{ transactions : records
+    users ||--o{ chat_logs : asks
+```
+
+| 테이블 | 용도 | 주요 컬럼 |
+| :--- | :--- | :--- |
+| `users` | 회원 및 사업장 정보 | `id` (PK), `email` (고유), `business_name`, `tax_type` |
+| `transactions` | 매출·매입 장부 | `id` (PK), `user_id` (FK), `tx_date`, `tx_type`, `supply_amount`, `vat_amount`, `total_amount`, `is_deductible` |
+| `tax_knowledge_vectors` | RAG 세법 지식 및 임베딩 | `id` (PK), `category`, `law_ref`, `title`, `content`, `embedding` (`vector(768)`) |
+| `chat_logs` | AI 세무 상담 기록 | `id` (PK), `user_id` (FK), `question`, `answer`, `references_used` |
+
+`transactions.user_id`와 `chat_logs.user_id`는 `users.id`를 참조하며, 회원 삭제 시 관련 장부와 상담 기록도 함께 삭제됩니다. 세법 벡터 검색은 테이블이 아닌 `match_tax_knowledge` 데이터베이스 함수(RPC)를 사용합니다.
+
+---
+
 ## 🚀 단계별 개발 체크리스트
 
 ### 1단계: 프로젝트 환경 설정
