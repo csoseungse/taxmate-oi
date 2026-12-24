@@ -80,7 +80,34 @@ class MemberTests(unittest.TestCase):
         self.assertNotIn('password_hash', result)
         stored = db.table.return_value.insert.call_args.args[0]
         self.assertNotIn('password', stored)
+        self.assertEqual(UUID(stored['id']).version, 4)
         self.assertTrue(stored['password_hash'].startswith('scrypt$'))
+
+    @patch.object(members, 'supabase')
+    def test_registration_supports_legacy_required_name(self, db):
+        execute = db.table.return_value.insert.return_value.execute
+        execute.side_effect = [
+            APIError({'code': '23502', 'message': 'null value in column "name" of relation "users" violates not-null constraint', 'details': None, 'hint': None}),
+            SimpleNamespace(data=[dict(PROFILE, id=ID, username='tester')]),
+        ]
+        result = members.create_member(MemberCreate(**PROFILE, username='tester', password='example-password'))
+        calls = db.table.return_value.insert.call_args_list
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn('name', calls[0].args[0])
+        self.assertEqual(calls[1].args[0]['name'], 'tester')
+        self.assertEqual(calls[0].args[0]['password_hash'], calls[1].args[0]['password_hash'])
+        self.assertEqual(result['id'], ID)
+        self.assertNotIn('password_hash', result)
+
+    @patch.object(members, 'supabase')
+    def test_other_required_columns_are_not_retried(self, db):
+        db.table.return_value.insert.return_value.execute.side_effect = APIError({
+            'code': '23502', 'message': 'null value in column "email" violates not-null constraint',
+            'details': None, 'hint': None,
+        })
+        with self.assertRaises(HTTPException):
+            members.create_member(MemberCreate(**PROFILE, username='tester', password='example-password'))
+        self.assertEqual(db.table.return_value.insert.call_count, 1)
 
     @patch.object(members, 'supabase')
     def test_registration_db_errors_are_actionable_and_private(self, db):

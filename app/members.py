@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -61,9 +61,16 @@ def admin_member(member=Depends(current_member)):
 
 def create_member(payload):
     row = payload.model_dump(exclude={"password"})
+    row["id"] = str(uuid4())
     row["password_hash"] = hash_password(payload.password)
     try:
-        result = supabase.table("users").insert(row).execute().data[0]
+        try:
+            result = supabase.table("users").insert(row).execute().data[0]
+        except APIError as exc:
+            # 기존 공유 DB의 필수 name 컬럼과 호환합니다. 실패한 INSERT만 재시도합니다.
+            if exc.code != "23502" or 'column "name"' not in exc.message:
+                raise
+            result = supabase.table("users").insert({**row, "name": payload.username}).execute().data[0]
     except APIError as exc:
         if exc.code == "23505":
             raise HTTPException(409, "이미 사용 중인 아이디 또는 이메일입니다.") from None
