@@ -195,6 +195,9 @@ erDiagram
 ## git hub 주소
 - https://github.com/csoseungse/taxmate-oi.git
 
+# render 주소
+https://dashboard.render.com/web/srv-dcl5rj7lot8c73dg6t10
+
 ## 회원관리 (ID / PW)
 
 1. 기존 DB는 `sql/members.sql`을 Supabase SQL Editor에서 검토 후 적용합니다. 신규 DB는 `sql/schema.sql`을 적용합니다. 앱에서 스키마를 자동 변경하지 않습니다.
