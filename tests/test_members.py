@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from postgrest.exceptions import APIError
 
 from app import members
 from app.main import app
@@ -80,6 +81,29 @@ class MemberTests(unittest.TestCase):
         stored = db.table.return_value.insert.call_args.args[0]
         self.assertNotIn('password', stored)
         self.assertTrue(stored['password_hash'].startswith('scrypt$'))
+
+    @patch.object(members, 'supabase')
+    def test_registration_db_errors_are_actionable_and_private(self, db):
+        payload = MemberCreate(**PROFILE, username='tester', password='example-password')
+        for code, status, expected in [
+            ('23505', 409, '이미 사용 중'),
+            ('42703', 503, 'sql/members.sql'),
+            ('42P01', 503, 'sql/members.sql'),
+            ('PGRST204', 503, 'sql/members.sql'),
+            ('PGRST205', 503, 'sql/members.sql'),
+            ('42501', 503, 'service_role'),
+            ('23514', 503, '관리자에게 문의'),
+        ]:
+            with self.subTest(code=code):
+                db.table.return_value.insert.return_value.execute.side_effect = APIError({
+                    'code': code, 'message': 'private database details',
+                    'details': 'private input', 'hint': None,
+                })
+                with self.assertRaises(HTTPException) as result:
+                    members.create_member(payload)
+                self.assertEqual(result.exception.status_code, status)
+                self.assertIn(expected, result.exception.detail)
+                self.assertNotIn('private', result.exception.detail)
 
     @patch.object(members, 'supabase')
     def test_password_change_revokes_sessions(self, db):

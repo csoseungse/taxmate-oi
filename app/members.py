@@ -67,7 +67,19 @@ def create_member(payload):
     except APIError as exc:
         if exc.code == "23505":
             raise HTTPException(409, "이미 사용 중인 아이디 또는 이메일입니다.") from None
-        raise HTTPException(503, "회원 저장에 실패했습니다. DB 설정을 확인해 주세요.") from None
+        if exc.code in {"42703", "42P01", "PGRST204", "PGRST205"}:
+            raise HTTPException(
+                503,
+                "회원가입용 DB 테이블 또는 컬럼이 준비되지 않았습니다. "
+                "관리자가 Supabase SQL Editor에서 sql/members.sql 적용 여부를 확인해 주세요.",
+            ) from None
+        if exc.code == "42501":
+            raise HTTPException(
+                503,
+                "회원 저장 권한이 없습니다. 관리자가 서버의 SUPABASE_SERVICE_ROLE_KEY와 "
+                "users 테이블의 service_role 권한을 확인해 주세요.",
+            ) from None
+        raise HTTPException(503, "회원 저장 중 DB 오류가 발생했습니다. 관리자에게 문의해 주세요.") from None
     return {key: result.get(key) for key in PUBLIC.split(",")}
 
 
