@@ -196,7 +196,7 @@ erDiagram
 - https://github.com/csoseungse/taxmate-oi.git
 
 # render 주소
-https://dashboard.render.com/web/srv-dcl5rj7lot8c73dg6t10
+https://taxmate-oi.onrender.com
 
 ## 회원관리 (ID / PW)
 
